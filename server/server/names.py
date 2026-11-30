@@ -58,7 +58,7 @@ def rename_person(conn: psycopg.Connection, recording_ids: list[str], person_id:
 
 
 def rename_in_scenes(conn: psycopg.Connection, recording_ids: list[str], old: str, new: str) -> None:
-    """Swap a name in the titles and summaries of the scenes, activities and days of the given recordings."""
+    """Swap a name in the events of the given recordings and their days, and in the recordings' titles."""
     rows = conn.execute(
         "select id, title, summary from event where recording_id = any(%(ids)s) or (level = 'day' and day in"
         " (select (started_at at time zone current_setting('TimeZone'))::date from recording where id = any(%(ids)s)))",
@@ -70,6 +70,12 @@ def rename_in_scenes(conn: psycopg.Connection, recording_ids: list[str], old: st
             "update event set title = %s, summary = %s where id = %s",
             [(replaced(title, old, new), replaced(summary, old, new), event_id) for event_id, title, summary in rows],
         )
+
+    conn.execute(
+        "update recording r set title = e.title, overview = e.summary from event e"
+        " where e.recording_id = r.id and e.level = 'recording' and r.id = any(%s)",
+        (recording_ids,),
+    )
 
 
 def rename_things(conn: psycopg.Connection, recording_ids: list[str], old: str, new: str) -> None:

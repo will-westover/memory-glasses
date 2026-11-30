@@ -86,7 +86,7 @@ def recording_line(recording: dict, place: str | None) -> str:
 
 
 def coverage_text(recordings: list[dict], start: datetime, end: datetime) -> str:
-    """Describe the recordings in a range, with scene lengths and totals worked out, as the model reads it."""
+    """Describe the recordings in a range, with scene and conversation lengths and totals worked out, as the model reads it."""
     if not recordings:
         return f"Nothing was recorded between {start:%a %d %b %H:%M} and {end:%a %d %b %H:%M}."
 
@@ -104,8 +104,9 @@ def coverage_text(recordings: list[dict], start: datetime, end: datetime) -> str
         for scene in recording["scenes"]:
             scene_start, scene_end = datetime.fromisoformat(scene["start"]), datetime.fromisoformat(scene["end"])
             length = spoken_length((scene_end - scene_start).total_seconds())
+            talk = "Conversation: " if scene.get("level") == "conversation" else ""
             lines.append(
-                f"  - {scene_start.astimezone():%H:%M:%S} to {scene_end.astimezone():%H:%M:%S} ({length}): {scene['title']}"
+                f"  - {scene_start.astimezone():%H:%M:%S} to {scene_end.astimezone():%H:%M:%S} ({length}): {talk}{scene['title']}"
             )
 
     total = (end - start).total_seconds()
@@ -114,7 +115,7 @@ def coverage_text(recordings: list[dict], start: datetime, end: datetime) -> str
 
     if len("\n".join(lines)) > COVERAGE_CHARACTERS:
         lines = [line for line in lines if not line.startswith("  - ")]
-        lines.append("Scenes are left out because the range is long; ask for a shorter range to see them.")
+        lines.append("Scenes and conversations are left out because the range is long; ask for a shorter range to see them.")
 
     if len("\n".join(lines)) > COVERAGE_CHARACTERS:
         lines = [line.split("): ")[0] + ")" for line in lines[:-1]] + lines[-1:]

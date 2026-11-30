@@ -37,6 +37,7 @@ class Activity(BaseModel):
 
 class Conversation(BaseModel):
     passages: list[int] = Field(description="The numbers of the passages that make up this conversation")
+    title: str = Field(description="A few words naming what was talked about")
     summary: str = Field(description="One or two sentences on what was talked about and who spoke")
 
 
@@ -110,22 +111,46 @@ def activity_facts(recording_start, scenes: list[dict], activities: list[Activit
     return facts
 
 
-def conversation_facts(passages: list[list[dict]], conversations: list[Conversation]) -> list[dict]:
-    """Return a fact for each conversation, covering all of its passages."""
+def overlap(fact: dict, start: float, end: float) -> float:
+    return min(fact["end_offset_seconds"], end) - max(fact["offset_seconds"], start)
+
+
+def conversation_facts(
+    recording_start, passages: list[list[dict]], conversations: list[Conversation], activities: list[dict], conn,
+    recording_id: str,
+) -> list[dict]:
+    """Store each conversation under the activity it falls in and return a fact for it, covering all of its passages."""
     facts = []
+    root = db.recording_event(conn, recording_id)
 
     for conversation in conversations:
         members = [passages[number - 1] for number in sorted(set(conversation.passages)) if 0 < number <= len(passages)]
 
-        if members:
-            facts.append(
-                {
-                    "at": members[0][0]["at"],
-                    "offset_seconds": members[0][0]["start"],
-                    "end_offset_seconds": members[-1][-1]["end"],
-                    "text": f"Conversation: {conversation.summary}",
-                }
-            )
+        if not members:
+            continue
+
+        start, end = members[0][0]["start"], max(passage[-1]["end"] for passage in members)
+        around = max(activities, key=lambda fact: overlap(fact, start, end), default=None)
+        parent = around["event_id"] if around and overlap(around, start, end) >= 0 else root
+        event_id = db.save_conversation(
+            conn,
+            recording_id,
+            recording_start + timedelta(seconds=start),
+            recording_start + timedelta(seconds=end),
+            conversation.title,
+            conversation.summary,
+            parent,
+        )
+        facts.append(
+            {
+                "at": members[0][0]["at"],
+                "offset_seconds": start,
+                "end_offset_seconds": end,
+                "text": f"Conversation: {conversation.title}. {conversation.summary}",
+                "title": conversation.title,
+                "event_id": event_id,
+            }
+        )
 
     return facts
 
@@ -155,7 +180,9 @@ def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> dic
         return {}
 
     activities = activity_facts(recording_start, scenes, grouped.activities, conn, recording_id)
-    conversations = conversation_facts(passages, talked.conversations if talked else [])
+    conversations = conversation_facts(
+        recording_start, passages, talked.conversations if talked else [], activities, conn, recording_id
+    )
     texts = [fact["text"] for fact in activities + conversations]
     vectors = llm.embed(conn, texts, "embed") if texts else []
 
@@ -186,7 +213,8 @@ def write_day(conn, day) -> None:
         return
 
     first, last = activities[0], activities[-1]
-    event_id = db.save_day(conn, day, first["start"], last["end"], written.title, written.summary)
+    recordings = list({item["recording_id"] for item in activities})
+    event_id = db.save_day(conn, day, first["start"], last["end"], written.title, written.summary, recordings)
     text = f"{day:%A %d %B}: {written.title}. {written.summary}"
     fact = {
         "kind": "day",
@@ -198,6 +226,6 @@ def write_day(conn, day) -> None:
         "event_id": event_id,
     }
 
-    db.forget_day_facts(conn, list({item["recording_id"] for item in activities}))
+    db.forget_day_facts(conn, recordings)
     db.add_facts(conn, last["recording_id"], "day", [fact], llm.embed(conn, [text], "embed"))
     conn.commit()

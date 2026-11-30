@@ -195,7 +195,7 @@ TOOLS = [
     ),
     Tool(
         "coverage",
-        "List the recordings and scenes between two times with exact lengths, and how much was not recorded. Use it "
+        "List the recordings, scenes and conversations between two times with exact lengths, and how much was not recorded. Use it "
         "for how long, how often, what a day held, and before saying something was not recorded.",
         {"start": START, "end": END},
         lambda arguments: f"Adding up what was recorded {between(arguments)}",

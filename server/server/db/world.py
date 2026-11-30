@@ -1,4 +1,4 @@
-"""The things and people seen, each sighting of them, and the scenes of each recording."""
+"""The things and people seen, each sighting of them, and the events (recording, scenes, activities, conversations, days)."""
 
 from datetime import timedelta
 
@@ -280,11 +280,12 @@ def fact_thing(conn: psycopg.Connection, fact_id: int) -> int | None:
 
 
 def coverage(conn: psycopg.Connection, start, end, recordings: list[str] | None = None) -> list[dict]:
-    """Return the recordings that overlap a time range, oldest first, each with its scenes, title and times."""
+    """Return the recordings that overlap a time range, oldest first, each with its scenes, conversations and times."""
     rows = conn.execute(
         "select m.id, m.title, m.overview, m.started_at, m.started_at + make_interval(secs => m.duration_seconds),"
-        "       coalesce((select json_agg(json_build_object('title', e.title, 'start', e.start_at, 'end', e.end_at)"
-        "                 order by e.start_at) from event e where e.recording_id = m.id and e.level = 'scene'), '[]')"
+        "       coalesce((select json_agg(json_build_object('level', e.level, 'title', coalesce(e.title, e.summary),"
+        "                 'start', e.start_at, 'end', e.end_at) order by e.start_at)"
+        "                 from event e where e.recording_id = m.id and e.level in ('scene', 'conversation')), '[]')"
         "  from recording m"
         " where m.started_at <= %(end)s and m.started_at + make_interval(secs => m.duration_seconds) >= %(start)s"
         "   and (%(recordings)s::text[] is null or m.id = any(%(recordings)s::text[]))"
@@ -328,18 +329,71 @@ def save_activity(
 ) -> int:
     """Store one activity of a recording, make its scenes part of it, and return its id."""
     activity_id = conn.execute(
-        "insert into event (recording_id, level, start_at, end_at, title, summary) values (%s, 'activity', %s, %s, %s, %s)"
-        " returning id",
-        (recording_id, start, end, title, summary),
+        "insert into event (recording_id, level, parent_id, start_at, end_at, title, summary)"
+        " values (%s, 'activity', %s, %s, %s, %s, %s) returning id",
+        (recording_id, recording_event(conn, recording_id), start, end, title, summary),
     ).fetchone()[0]
     conn.execute("update event set parent_id = %s where id = any(%s)", (activity_id, scene_ids))
 
     return activity_id
 
 
+def recording_event(conn: psycopg.Connection, recording_id: str) -> int | None:
+    """Return the id of the event that sums up a whole recording, if it has one."""
+    row = conn.execute(
+        "select id from event where recording_id = %s and level = 'recording'", (recording_id,)
+    ).fetchone()
+
+    return row[0] if row else None
+
+
+def save_recording_event(conn: psycopg.Connection, recording_id: str, title: str, overview: str) -> int:
+    """Store the event spanning a whole recording, keeping its place in the day, and make it the root of its events."""
+    event_id = recording_event(conn, recording_id)
+    span = (
+        "select started_at, started_at + make_interval(secs => coalesce(duration_seconds, 0)) from recording where id = %s"
+    )
+    start, end = conn.execute(span, (recording_id,)).fetchone()
+
+    if event_id:
+        conn.execute(
+            "update event set start_at = %s, end_at = %s, title = %s, summary = %s where id = %s",
+            (start, end, title, overview, event_id),
+        )
+    else:
+        event_id = conn.execute(
+            "insert into event (recording_id, level, start_at, end_at, title, summary)"
+            " values (%s, 'recording', %s, %s, %s, %s) returning id",
+            (recording_id, start, end, title, overview),
+        ).fetchone()[0]
+
+    conn.execute(
+        "update event set parent_id = %s where recording_id = %s and parent_id is null and id <> %s"
+        " and level in ('scene', 'activity', 'conversation')",
+        (event_id, recording_id, event_id),
+    )
+
+    return event_id
+
+
+def save_conversation(
+    conn: psycopg.Connection, recording_id: str, start, end, title: str | None, summary: str, parent_id: int | None
+) -> int:
+    """Store one conversation of a recording under the activity it falls in, and return its id."""
+    return conn.execute(
+        "insert into event (recording_id, level, parent_id, start_at, end_at, title, summary)"
+        " values (%s, 'conversation', %s, %s, %s, %s, %s) returning id",
+        (recording_id, parent_id, start, end, title, summary),
+    ).fetchone()[0]
+
+
 def forget_activities(conn: psycopg.Connection, recording_id: str) -> None:
-    """Delete a recording's activities, keeping its scenes."""
-    conn.execute("update event set parent_id = null where recording_id = %s and level = 'scene'", (recording_id,))
+    """Delete a recording's activities and conversations, keeping its scenes under the recording."""
+    conn.execute("delete from event where recording_id = %s and level = 'conversation'", (recording_id,))
+    conn.execute(
+        "update event set parent_id = %s where recording_id = %s and level = 'scene'",
+        (recording_event(conn, recording_id), recording_id),
+    )
     conn.execute("delete from event where recording_id = %s and level = 'activity'", (recording_id,))
 
 
@@ -354,14 +408,20 @@ def day_activities(conn: psycopg.Connection, start, end) -> list[dict]:
     return [{"recording_id": m, "start": s, "end": e, "title": t, "summary": su} for m, s, e, t, su in rows]
 
 
-def save_day(conn: psycopg.Connection, day, start, end, title: str, summary: str) -> int:
-    """Store the summary of a day, replacing any earlier one, and return its id."""
-    conn.execute("delete from event where level = 'day' and day = %s", (day,))
-
-    return conn.execute(
-        "insert into event (level, day, start_at, end_at, title, summary) values ('day', %s, %s, %s, %s, %s) returning id",
+def save_day(conn: psycopg.Connection, day, start, end, title: str, summary: str, recording_ids: list[str]) -> int:
+    """Store the summary of a day in place of any earlier one, make it the parent of its recordings, and return its id."""
+    day_id = conn.execute(
+        "insert into event (level, day, start_at, end_at, title, summary) values ('day', %s, %s, %s, %s, %s)"
+        " on conflict (day) where level = 'day'"
+        " do update set start_at = excluded.start_at, end_at = excluded.end_at, title = excluded.title,"
+        " summary = excluded.summary returning id",
         (day, start, end, title, summary),
     ).fetchone()[0]
+    conn.execute(
+        "update event set parent_id = %s where level = 'recording' and recording_id = any(%s)", (day_id, recording_ids)
+    )
+
+    return day_id
 
 
 def forget_day_facts(conn: psycopg.Connection, recording_ids: list[str]) -> None:

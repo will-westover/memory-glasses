@@ -244,7 +244,14 @@ def add_recording_fact(conn, recording_id: str, place: str | None) -> None:
         f'Recording "{title or "untitled"}": {overview or "no overview"} It ran from {start:%a %d %b %H:%M:%S}'
         f" to {end:%H:%M:%S}, {spoken_length(seconds)} long.{at_place(place)}"
     )
-    fact = {"kind": "recording", "at": started_at, "end_offset_seconds": seconds, "text": text, "title": title}
+    fact = {
+        "kind": "recording",
+        "at": started_at,
+        "end_offset_seconds": seconds,
+        "text": text,
+        "title": title,
+        "event_id": db.recording_event(conn, recording_id),
+    }
 
     db.add_fact(conn, recording_id, fact, llm.embed(conn, [text], "embed")[0])
     conn.commit()

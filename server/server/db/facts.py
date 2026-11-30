@@ -2,6 +2,8 @@
 
 import psycopg
 
+from server.db.world import save_recording_event
+
 
 def replace_facts(conn: psycopg.Connection, recording_id: str, facts: list[dict], vectors: list[str]) -> None:
     """Store a recording's facts and the frames each covers, replacing any earlier ones; rebuilds of one recording wait in turn."""
@@ -218,8 +220,9 @@ def recording_length(conn: psycopg.Connection, recording_id: str) -> float:
 
 
 def save_overview(conn: psycopg.Connection, recording_id: str, title: str, overview: str) -> None:
-    """Store a recording's title and overview."""
+    """Store a recording's title and overview, on the recording and as its event."""
     conn.execute("update recording set title = %s, overview = %s where id = %s", (title, overview, recording_id))
+    save_recording_event(conn, recording_id, title, overview)
 
 
 def recordings_without_title(conn: psycopg.Connection) -> list[str]:

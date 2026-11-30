@@ -15,10 +15,11 @@ send it photos.
 
 Words: a **recording** is everything captured from start to finish; a **frame** is one photo kept from it, and its
 **caption** is what the model wrote about it, with **caption objects** and **caption texts**; the sound becomes
-**speech lines**; a **scene** is a run of frames that belong together, stored as an **event**, and what the model
-wrote about it is a titled `scene` fact; a **fact** is one searchable line with a start, an end and the frames it
-covers; a **thing** is one object or person, and each time it is seen is a **sighting**; scenes are grouped into
-**activities**, and activities into a **day**; a **visit** is the part of a recording at one **place**, or on the
+**speech lines**; a **scene** is a run of frames that belong together; every summary the model writes is an
+**event** in one tree: a **day** holds **recordings**, a recording holds **activities**, and an activity holds its
+scenes and **conversations** (`event.level`, `event.parent_id`); a **fact** is one searchable line with a start, an
+end and the frames it covers, pointing at its event; a **thing** is one object or person, and each time it is seen is
+a **sighting**; a **visit** is the part of a recording at one **place**, or on the
 move; a **room** is a part of a place; a **glasses upload** is the photos arriving from the glasses before they
 become recordings. Chats are stored as **chats** of raw **chat messages**; every model call is a **model_call**,
 linked to the chat message or frame it was for. The API and the app still say moments (`/moments`, `moment_id`) and

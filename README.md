@@ -66,7 +66,8 @@ recordings → change facts → activities/conversations/day → searchable fact
    In phone recordings with a lidar mesh, each thing's box is traced from the camera onto the mesh to give its spot
    in metres: [ingest/spots.py](server/server/ingest/spots.py).
 10. Scenes are grouped into activities and passages into conversations (separate calls), and the day's summary is
-    rewritten from its activities: [ingest/activities.py](server/server/ingest/activities.py).
+    rewritten from its activities: [ingest/activities.py](server/server/ingest/activities.py). Each summary is an
+    event in one tree (day, recording, activity, then scenes and conversations): [db/world.py](server/server/db/world.py).
 11. Facts, the search index, are rebuilt from all of this: one per recording, activity, conversation, day, scene,
     thing, person, text and passage, each pointing at its photos.
 
