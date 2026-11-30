@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: Hashable {
-    case ask, timeline, world, stats, glasses
+    case ask, timeline, world, glasses
 }
 
 struct SourceTrail: Equatable {

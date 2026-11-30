@@ -24,32 +24,30 @@ struct StatsView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let stats {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 32) {
-                            spend(stats)
-                            stored(stats.counts)
+        Group {
+            if let stats {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 32) {
+                        spend(stats)
+                        stored(stats.counts)
 
-                            if let eval = stats.eval {
-                                EvalSection(eval: eval)
-                            }
-
-                            steps(stats.costs)
+                        if let eval = stats.eval {
+                            EvalSection(eval: eval)
                         }
-                        .padding(20)
+
+                        steps(stats.costs)
                     }
-                    .refreshable { await load() }
-                } else if let problem {
-                    ServerProblem(message: problem, retry: load)
-                } else {
-                    ProgressView()
+                    .padding(20)
                 }
+                .refreshable { await load() }
+            } else if let problem {
+                ServerProblem(message: problem, retry: load)
+            } else {
+                ProgressView()
             }
-            .navigationTitle("Stats")
-            .task { await load() }
         }
+        .navigationTitle("Stats")
+        .task { await load() }
     }
 
     private func spend(_ stats: Stats) -> some View {

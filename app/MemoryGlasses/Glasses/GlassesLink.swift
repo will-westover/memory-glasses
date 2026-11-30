@@ -60,6 +60,7 @@ final class GlassesLink: NSObject {
     var state = GlassesLinkState.looking
     var recording: String?
     var photosSent = 0
+    var photosWaiting = 0
     var lastUpload: Date?
     var glassesDisplayText = ""
     var glassesVersion: String?
@@ -247,6 +248,8 @@ final class GlassesLink: NSObject {
         let flush = await uploader.flush()
 
         guard !flush.busy else { return }
+
+        photosWaiting = flush.waiting
 
         if let settings = flush.settings {
             lastSettings = settings

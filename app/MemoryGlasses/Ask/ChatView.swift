@@ -22,6 +22,7 @@ struct ChatView: View {
         let turns = store.turns[id] ?? []
         let busy = turns.last.map { $0.answer == nil && $0.problem == nil } ?? false
 
+        ScrollViewReader { scroller in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 32) {
                 if let context = store.frameContexts[id] {
@@ -34,13 +35,17 @@ struct ChatView: View {
 
                 ForEach(turns) { turn in
                     TurnView(turn: turn, latest: turn.id == turns.last?.id, ask: send)
+                        .id(turn.id)
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
-        .defaultScrollAnchor(.bottom)
+        .onChange(of: turns.last?.id, initial: true) { _, last in
+            if let last { scroller.scrollTo(last, anchor: .top) }
+        }
+        }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             Composer(text: $draft, busy: busy, focused: $composing) { send(draft) }

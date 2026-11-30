@@ -30,7 +30,7 @@ def conversations(
     )
 
     return [
-        {"id": conversation_id, "updated_at": updated_at, "title": title, "preview": preview or ""}
+        {"id": conversation_id, "updated_at": updated_at, "title": title, "preview": renumber(preview or "", [], ())[0]}
         for conversation_id, updated_at, title, preview in rows
     ]
 

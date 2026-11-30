@@ -92,6 +92,20 @@ struct GlassesStatusCard: View {
                 figure("Firmware", link.glassesVersion.map(Self.shortVersion) ?? "–")
             }
 
+            if link.photosWaiting > 0 {
+                HStack {
+                    Label("\(link.photosWaiting) \(link.photosWaiting == 1 ? "photo" : "photos") waiting to send",
+                          systemImage: "arrow.up.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.orange)
+
+                    Spacer()
+
+                    Button("Send now") { Task { await link.uploadQueuedFrames() } }
+                        .font(.subheadline.weight(.medium))
+                }
+            }
+
             firmware
         }
         .padding(.vertical, 6)

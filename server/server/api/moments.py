@@ -54,11 +54,11 @@ def moments(
             "duration_seconds": duration,
             "frames": frames,
             "has_sound": has_sound,
-            "place": place_for(lat, lon, places),
+            "place": filed or place_for(lat, lon, places),
             "cover": image_url(covers.get(moment_id)),
             "title": title,
         }
-        for moment_id, source, started_at, duration, frames, has_sound, lat, lon, title in page
+        for moment_id, source, started_at, duration, frames, has_sound, lat, lon, title, filed in page
     ]
 
 

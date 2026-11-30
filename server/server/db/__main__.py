@@ -19,7 +19,7 @@ USAGE = "usage: python -m server.db list | save <moment folder> | delete <moment
 def print_moments(rows: list[tuple]) -> None:
     print(f"{'moment':<21} {'source':<10} {'length':>7} {'frames':>7}  sound")
 
-    for moment_id, source, _started_at, duration, frames, has_sound, _lat, _lon, _title in rows:
+    for moment_id, source, _started_at, duration, frames, has_sound, _lat, _lon, _title, _place in rows:
         print(
             f"{moment_id:<21} {source:<10} {minutes_seconds(duration):>7} {frames:>7}  {'yes' if has_sound else 'no'}"
         )

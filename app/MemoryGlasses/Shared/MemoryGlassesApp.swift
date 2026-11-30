@@ -28,10 +28,6 @@ struct MemoryGlassesApp: App {
                     .tabItem { Label("World", systemImage: "map") }
                     .tag(AppTab.world)
 
-                StatsView()
-                    .tabItem { Label("Stats", systemImage: "chart.bar") }
-                    .tag(AppTab.stats)
-
                 GlassesView()
                     .tabItem { Label("Glasses", systemImage: "eyeglasses") }
                     .tag(AppTab.glasses)
@@ -43,6 +39,7 @@ struct MemoryGlassesApp: App {
             .onChange(of: scenePhase, initial: true) { _, phase in
                 if phase == .active {
                     Task { try? await API.current.wake() }
+                    Task { await GlassesLink.shared.uploadQueuedFrames() }
                 }
             }
             .alert("Connect to this server?", isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } }),
@@ -107,6 +104,17 @@ struct FrameImage: View {
             Self.cache.setObject(loaded, forKey: wanted as NSString)
             image = loaded
             return
+        }
+
+        if !small, path.hasPrefix("/images/"), image == nil {
+            let preview = path + "?size=small"
+            var quick = Self.cache.object(forKey: preview as NSString)
+
+            if quick == nil, let data = try? await API.current.download(preview) {
+                quick = UIImage(data: data)
+            }
+
+            if let quick, image == nil { image = quick }
         }
 
         let fetched = try? await API.current.download(wanted)

@@ -94,6 +94,10 @@ struct GlassesView: View {
                             Label("Server", systemImage: "server.rack")
                         }
                     }
+
+                    NavigationLink { StatsView() } label: {
+                        Label("Stats", systemImage: "chart.bar")
+                    }
                 }
             }
             .navigationTitle("Glasses")

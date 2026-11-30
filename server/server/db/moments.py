@@ -123,7 +123,9 @@ def list_moments(conn: psycopg.Connection, before=None, limit: int | None = None
     """Return moments newest first, those that started before a time if one is given, with where each started."""
     return conn.execute(
         "select s.id, s.source, s.started_at, s.duration_seconds,"
-        "       (select count(*) from frame f where f.moment_id = s.id), s.audio_path is not null, l.lat, l.lon, s.title"
+        "       (select count(*) from frame f where f.moment_id = s.id), s.audio_path is not null, l.lat, l.lon, s.title,"
+        "       (select p.name from segment g join place p on p.id = g.place_id where g.moment_id = s.id"
+        "         and p.name is not null order by g.start_at limit 1)"
         f" from moment s{FIRST_LOCATION_JOIN}"
         " where %(before)s::timestamptz is null or s.started_at < %(before)s::timestamptz"
         " order by s.started_at desc limit %(limit)s",

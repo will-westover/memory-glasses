@@ -198,7 +198,7 @@ struct MomentView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Button { jump(to: chapter, in: detail.frames) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(clock(chapter.start))–\(clock(chapter.end))")
+                    Text(chapter.end - chapter.start < 1 ? clock(chapter.start) : "\(clock(chapter.start))–\(clock(chapter.end))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: 78, alignment: .leading)
