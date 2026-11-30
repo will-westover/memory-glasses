@@ -8,7 +8,7 @@ said, who you talked to, what you were doing, where something is. CS class final
 | Folder | What it is |
 | --- | --- |
 | [server/](server/) | Python. Turns recordings into searchable facts and answers questions. Runs on Cloud Run. |
-| [app/](app/) | The SwiftUI iPhone app: Ask, Timeline, Glasses, Places, People, Record and Stats. |
+| [app/](app/) | The SwiftUI iPhone app: Ask, Memories, World (places and people) and Glasses (with Stats), and Record. |
 | [firmware/glasses/](firmware/glasses/) | Rust for the glasses (XIAO ESP32-S3 Sense): camera, display, Bluetooth, Wi-Fi. |
 | [firmware/protocol/](firmware/protocol/) | The Bluetooth protocol, defined once in Rust. Generates the app's constants. |
 | [hardware/](hardware/) | CAD, print files, parts and wiring. Start at [hardware/README.md](hardware/README.md). |
@@ -82,7 +82,7 @@ A recording made in the app skips steps 1 to 5: it uploads the video straight to
    tools in [agent/tools.py](server/server/agent/tools.py) and the loop in [agent/loop.py](server/server/agent/loop.py).
 5. The agent writes the answer with `[1]` markers for its sources; the raw messages and the cost of every model call
    are saved: [db/chats.py](server/server/db/chats.py).
-6. Tapping a source opens the Timeline at that photo: [MomentView.swift](app/MemoryGlasses/Timeline/MomentView.swift).
+6. Tapping a source opens that recording in Memories at that photo: [MomentView.swift](app/MemoryGlasses/Timeline/MomentView.swift).
 
 ## Commands
 
