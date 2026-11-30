@@ -26,6 +26,9 @@ struct MomentView: View {
                     }
                     .onChange(of: router.focusChangeCount) { applyFocus(scroller) }
                     .onAppear { applyFocus(scroller) }
+                    .onChange(of: spokenLine(detail)) { _, line in
+                        if let line { withAnimation(.easeInOut) { scroller.scrollTo("line-\(line)", anchor: .center) } }
+                    }
                 }
             } else if let problem {
                 ServerProblem(message: problem, retry: load)
@@ -118,6 +121,12 @@ struct MomentView: View {
         SpokenLineRow(line: line, spoken: isFocusedLine(line), now: playback.playing ? playback.seconds : nil, people: people,
                       play: hasVideo ? { playback.seek($0, play: true) } : nil,
                       nameSpeaker: { await nameSpeaker(of: line, $0) })
+    }
+
+    private func spokenLine(_ detail: MomentDetail) -> Double? {
+        guard playback.playing else { return nil }
+
+        return detail.transcript.sentences.last { $0.start <= playback.seconds && playback.seconds < $0.end + 1 }?.start
     }
 
     private func togglePlaying(_ lines: [SpokenLine]) {
