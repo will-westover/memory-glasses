@@ -4,8 +4,11 @@ help:
 test: ## Run the server tests
 	cd server && uv run pytest -q
 
-evals: ## Ask every test question and grade the answers
-	cd server && uv run python -m server.evals --mode agent --mode plain $(ARGS)
+evals: ## Ask the dev questions and grade the agent's answers
+	cd server && uv run python -m server.evals $(ARGS)
+
+recall: ## Check whether the first search finds each question's evidence
+	cd server && uv run python -m server.evals --search --set all $(ARGS)
 
 recordings: ## List the recordings
 	cd server && uv run python -m server.db list
@@ -28,4 +31,4 @@ flash: ## Build the firmware and flash it over USB
 publish: ## Publish the firmware so the glasses update themselves
 	firmware/glasses/publish.sh
 
-.PHONY: help test evals recordings deploy app protocol firmware flash publish
+.PHONY: help test evals recall recordings deploy app protocol firmware flash publish

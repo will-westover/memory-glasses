@@ -1,10 +1,11 @@
-"""Ask every test question in both modes, have a judge model grade the answers, and report scores and cost."""
+"""Ask the test questions, have a judge model grade the answers in batches, and report scores and cost."""
 
 import argparse
 import json
 import pathlib
 import random
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from functools import partial
@@ -17,21 +18,23 @@ from server import db
 from server.shared import llm, storage
 
 from server.agent import ask_agent, ask_plain
-from server.shared.config import AGENT_MODEL, DATA_DIR, JUDGE_MODEL, SERVER_DIR, PARALLEL_CALLS
+from server.agent.search import search_within
+from server.agent.tools import SEARCH_RESULTS
+from server.agent.when import question_window
+from server.shared.config import AGENT_MODEL, DATA_DIR, JUDGE_MODEL, SERVER_DIR
 
 QUESTION_FILES = (SERVER_DIR / "evals" / "questions.json", DATA_DIR / "evals" / "questions.json")
 RUNS_DIR = DATA_DIR / "evals" / "runs"
 
 MODES = {"agent": ask_agent, "plain": ask_plain, "no-nearby": partial(ask_agent, use_nearby=False)}
-DEFAULT_MODES = ("agent", "plain")
+BOTH_MODES = ("agent", "plain")
+PARALLEL = 64
+GRADE_BATCH = 10
 VERDICT_POINTS = {"correct": 1.0, "partial": 0.5, "wrong": 0.0}
 SETS = ("dev", "test", "all")
 NOT_RECORDED = "NOT RECORDED"
 
-JUDGE_INSTRUCTIONS = f"""\
-You grade one answer from an assistant that answers questions about what a person's camera glasses recorded.
-You are given the question, a reference answer, the assistant's answer, and the facts the assistant cited.
-
+JUDGE_CRITERIA = f"""\
 verdict:
 - correct: the answer states the key facts of the reference and contradicts none of them. Extra true detail and
   different wording are fine.
@@ -43,11 +46,32 @@ only if it says the record does not show this, and wrong if it gives an answer.
 supported: true if every claim in the answer is backed by the cited facts. An answer that only says the record
 does not show something is supported. An answer that makes claims with no cited facts is not."""
 
+JUDGE_INSTRUCTIONS = f"""\
+You grade one answer from an assistant that answers questions about what a person's camera glasses recorded.
+You are given the question, a reference answer, the assistant's answer, and the facts the assistant cited.
+
+{JUDGE_CRITERIA}"""
+
+BATCH_INSTRUCTIONS = f"""\
+You grade several numbered answers from an assistant that answers questions about what a person's camera glasses
+recorded. Each has its question, a reference answer, the assistant's answer, and the facts the assistant cited.
+Grade each one on its own, by its own reference and cited facts, and return one grade per number.
+
+{JUDGE_CRITERIA}"""
+
 
 class Grade(BaseModel):
     reason: str = Field(description="One sentence explaining the verdict")
     verdict: Literal["correct", "partial", "wrong"]
     supported: bool = Field(description="True if every claim in the answer is backed by the cited facts")
+
+
+class NumberedGrade(Grade):
+    number: int = Field(description="The number of the answer this grades")
+
+
+class Grades(BaseModel):
+    grades: list[NumberedGrade]
 
 
 def load_questions() -> list[dict]:
@@ -97,16 +121,23 @@ def failed_stage(verdict: str, evidence: list[str] | None, result: dict) -> str 
     return "reading" if not mentions_evidence(evidence, result["sources"]) else "answer"
 
 
-def grade(conn, question: dict, result: dict) -> Grade:
-    """Ask the judge model to grade one answer."""
+def grade_input(question: dict, result: dict) -> str:
+    """Return what the judge is shown for one answer."""
     cited = "\n".join(f"- {fact['text']}" for fact in result["sources"]) or "(none)"
     answer = result["answer"] if result["found"] else f"(could not be found) {result['answer']}"
 
+    return (
+        f"Question: {question['question']}\nReference: {question['expected'] or NOT_RECORDED}\n"
+        f"Answer: {answer}\nCited facts:\n{cited}"
+    )
+
+
+def grade(conn, question: dict, result: dict) -> Grade:
+    """Ask the judge model to grade one answer."""
     response = llm.client().responses.parse(
         model=JUDGE_MODEL,
         instructions=JUDGE_INSTRUCTIONS,
-        input=f"Question: {question['question']}\nReference: {question['expected'] or NOT_RECORDED}\n"
-        f"Answer: {answer}\nCited facts:\n{cited}",
+        input=grade_input(question, result),
         text_format=Grade,
         reasoning={"effort": "low"},
     )
@@ -115,32 +146,70 @@ def grade(conn, question: dict, result: dict) -> Grade:
     return response.output_parsed
 
 
-def run_question(conn, question: dict, mode: str, model: str) -> dict:
-    """Answer one question in one mode and return the graded result."""
+def grade_batch(conn, answered: list[tuple[dict, dict]]) -> list[Grade]:
+    """Grade several answers in one judge call, grading any it skipped one by one."""
+    if len(answered) == 1:
+        return [grade(conn, *answered[0])]
+
+    response = llm.client().responses.parse(
+        model=JUDGE_MODEL,
+        instructions=BATCH_INSTRUCTIONS,
+        input="\n\n".join(
+            f"Answer {number}\n{grade_input(question, result)}"
+            for number, (question, result) in enumerate(answered, start=1)
+        ),
+        text_format=Grades,
+        reasoning={"effort": "low"},
+    )
+    llm.log_cost(conn, "judge", JUDGE_MODEL, response.usage)
+
+    graded = {item.number: item for item in (response.output_parsed.grades if response.output_parsed else [])}
+
+    return [
+        graded[number] if number in graded else grade(conn, question, result)
+        for number, (question, result) in enumerate(answered, start=1)
+    ]
+
+
+def answered_row(conn, question: dict, mode: str, model: str, run: int) -> tuple[dict, dict]:
+    """Answer one question in one mode; return the result and its row, still without a grade."""
     result = MODES[mode](conn, question["question"], model, recordings=question["moments"])
-    graded = grade(conn, question, result)
     evidence = question.get("evidence")
     photos = question.get("photos")
 
-    return {
+    return result, {
         "question": question["question"],
         "kind": question["kind"],
         "expected": question["expected"],
         "mode": mode,
         "answer": result["answer"],
         "found": result["found"],
-        "verdict": graded.verdict,
-        "supported": graded.supported,
-        "reason": graded.reason,
         "retrieved": mentions_evidence(evidence, result["shown"]) if evidence else None,
         "cited": mentions_evidence(evidence, result["sources"]) if evidence else None,
         "photo_found": found_photo(conn, photos, result["shown"]) if photos else None,
         "found_right": result["found"] == bool(question["expected"]),
-        "stage": failed_stage(graded.verdict, evidence, result),
         "model_calls": result["model_calls"],
         "seconds": result["seconds"],
         "usd": result["usd"],
+        "run": run,
+        "set": question["set"],
     }
+
+
+def graded_rows(conn, answered: list[tuple[dict, dict, dict]]) -> list[dict]:
+    """Grade a batch of (question, result, row) in one judge call and return the finished rows."""
+    grades = grade_batch(conn, [(question, result) for question, result, _ in answered])
+
+    return [
+        {
+            **row,
+            "verdict": graded.verdict,
+            "supported": graded.supported,
+            "reason": graded.reason,
+            "stage": failed_stage(graded.verdict, question.get("evidence"), result),
+        }
+        for (question, result, row), graded in zip(answered, grades)
+    ]
 
 
 def average(values: list) -> float:
@@ -330,34 +399,112 @@ def save_run(rows: list[dict], model: str, judge_usd: float) -> None:
     print(f"Saved to {path}")
 
 
-def answer_and_grade(question: dict, mode: str, model: str, run: int, tries: int = 3) -> dict:
-    """Answer and grade one question on its own database connection, trying again if the connection drops."""
+def on_own_connection(work, *args, tries: int = 3):
+    """Run work(conn, *args) on a database connection of its own, trying again if the connection drops."""
     for attempt in range(tries):
         try:
             with db.connect() as conn:
-                row = {**run_question(conn, question, mode, model), "run": run, "set": question["set"]}
+                done = work(conn, *args)
                 conn.commit()
 
-            return row
+            return done
         except psycopg.OperationalError:
             if attempt == tries - 1:
                 raise
 
 
+def answer_all(jobs: list[tuple], model: str, parallel: int, batch: int) -> list[dict]:
+    """Answer every (question, mode, run) at once, grading the answers in batches as they come in."""
+    grading, pending = [], []
+
+    with ThreadPoolExecutor(max(1, parallel)) as answers, ThreadPoolExecutor(max(1, parallel // 8)) as judges:
+        futures = {
+            answers.submit(on_own_connection, answered_row, question, mode, model, run): question
+            for question, mode, run in jobs
+        }
+
+        for done, future in enumerate(as_completed(futures), start=1):
+            result, row = future.result()
+            pending.append((futures[future], result, row))
+            print(f"  {done}/{len(jobs)} {row['question']}", file=sys.stderr)
+
+            if len(pending) >= batch or done == len(jobs):
+                grading.append(judges.submit(on_own_connection, graded_rows, pending))
+                pending = []
+
+        return [row for future in grading for row in future.result()]
+
+
+def search_one(conn, question: dict) -> dict:
+    """Run the agent's first search for one question and return whether it found the evidence and photos."""
+    window, usd = question_window(conn, question["question"])
+    found = search_within(conn, question["question"], SEARCH_RESULTS, window, question["moments"])
+    evidence = question.get("evidence")
+    photos = question.get("photos")
+
+    return {
+        "question": question["question"],
+        "kind": question["kind"],
+        "retrieved": mentions_evidence(evidence, found) if evidence else None,
+        "photo_found": found_photo(conn, photos, found) if photos else None,
+        "usd": usd,
+    }
+
+
+def share(rows: list[dict], key: str) -> float | None:
+    """Return the share of rows where key is true, among rows where it was checked."""
+    checked = [row[key] for row in rows if row[key] is not None]
+
+    return average(checked) if checked else None
+
+
+def print_recall(rows: list[dict], seconds: float) -> None:
+    for row in rows:
+        if row["retrieved"] is False or row["photo_found"] is False:
+            print(f"  missed: {row['question']}")
+
+    print(f"\n{'kind':<16} {'questions':>9} {'evidence':>9} {'photo':>6}")
+
+    for kind in dict.fromkeys(row["kind"] for row in rows):
+        of_kind = [row for row in rows if row["kind"] == kind]
+        print(
+            f"{kind:<16} {len(of_kind):>9} {percent(share(of_kind, 'retrieved')):>9}"
+            f" {percent(share(of_kind, 'photo_found')):>6}"
+        )
+
+    print(f"{'all':<16} {len(rows):>9} {percent(share(rows, 'retrieved')):>9} {percent(share(rows, 'photo_found')):>6}")
+    print(f"\nSearched {len(rows)} questions in {seconds:.1f} s for ${sum(row['usd'] for row in rows):.4f}.")
+
+
+def search_all(questions: list[dict], parallel: int) -> int:
+    """Run the first search for every question with evidence or photos and report how often it found them."""
+    started = time.monotonic()
+    checked = [question for question in questions if question.get("evidence") or question.get("photos")]
+
+    with ThreadPoolExecutor(max(1, parallel)) as pool:
+        rows = list(pool.map(lambda question: on_own_connection(search_one, question), checked))
+
+    print_recall(rows, time.monotonic() - started)
+
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Grade the agent and the plain baseline on the test questions.")
+    parser = argparse.ArgumentParser(description="Grade the agent, and the plain baseline, on the test questions.")
     parser.add_argument("--limit", type=int, help="ask only the first few questions")
     parser.add_argument(
         "--mode",
-        choices=list(MODES),
+        choices=[*MODES, "both"],
         action="append",
-        help="modes to run (default: agent and plain); no-nearby is the agent without the nearby tool",
+        help="modes to run (default: agent); both is agent and plain; no-nearby is the agent without nearby",
     )
     parser.add_argument("--model", default=AGENT_MODEL, help="the model that answers")
     parser.add_argument("--repeat", type=int, default=1, help="ask every question this many times, to see the spread")
     parser.add_argument("--set", choices=SETS, default="dev", help="dev while working; test only before a decision")
     parser.add_argument("--kind", action="append", help="ask only questions of these kinds")
-    parser.add_argument("--parallel", type=int, default=PARALLEL_CALLS, help="how many questions to ask at once")
+    parser.add_argument("--parallel", type=int, default=PARALLEL, help="how many questions to ask at once")
+    parser.add_argument("--batch", type=int, default=GRADE_BATCH, help="how many answers one judge call grades")
+    parser.add_argument("--search", action="store_true", help="only check whether the first search finds the evidence")
     parser.add_argument("--against", help="a saved run to compare this run with, question by question")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), help="only compare two saved runs")
     args = parser.parse_args()
@@ -366,27 +513,25 @@ def main() -> int:
         print_comparison(load_run(args.compare[0]), load_run(args.compare[1]))
         return 0
 
-    llm.require_price(JUDGE_MODEL)
     questions = [
         question
         for question in load_questions()
         if (args.set == "all" or question["set"] == args.set) and (not args.kind or question["kind"] in args.kind)
     ][: args.limit]
-    modes = args.mode or list(DEFAULT_MODES)
+
+    if args.search:
+        return search_all(questions, args.parallel)
+
+    llm.require_price(JUDGE_MODEL)
+    chosen = args.mode or ["agent"]
+    modes = list(dict.fromkeys(mode for name in chosen for mode in (BOTH_MODES if name == "both" else (name,))))
     jobs = [(question, mode, run) for run in range(args.repeat) for question in questions for mode in modes]
 
     with db.connect() as conn:
         judge_before = db.step_cost(conn, "judge")
 
-    rows = []
-
-    with ThreadPoolExecutor(max(1, args.parallel)) as pool:
-        futures = [pool.submit(answer_and_grade, question, mode, args.model, run) for question, mode, run in jobs]
-
-        for done, future in enumerate(as_completed(futures), start=1):
-            rows.append(future.result())
-            print(f"  {done}/{len(jobs)} {rows[-1]['question']}", file=sys.stderr)
-
+    started = time.monotonic()
+    rows = answer_all(jobs, args.model, args.parallel, max(1, args.batch))
     position = {question["question"]: number for number, question in enumerate(questions)}
     rows.sort(key=lambda row: (row["run"], position[row["question"]], modes.index(row["mode"])))
 
@@ -394,6 +539,7 @@ def main() -> int:
         judge_usd = db.step_cost(conn, "judge") - judge_before
 
     print_report(rows, judge_usd)
+    print(f"Took {time.monotonic() - started:.0f} s for {len(rows)} answers.")
     save_run(rows, args.model, judge_usd)
 
     if args.against:
