@@ -186,7 +186,7 @@ struct PlaceholderRows: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("A moment from earlier today")
+                    Text("A recording from earlier today")
                         .font(.body.weight(.medium))
 
                     Text("Home · 2 min")

@@ -25,7 +25,7 @@ struct FrameView: View {
             } else if let problem {
                 ServerProblem(message: problem, retry: load)
             } else if detail != nil {
-                ContentUnavailableView("No pictures in this recording", systemImage: "photo")
+                ContentUnavailableView("No photos in this recording", systemImage: "photo")
             } else {
                 ProgressView()
             }

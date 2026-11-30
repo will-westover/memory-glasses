@@ -13,8 +13,8 @@ struct PeopleView: View {
             } else if !loaded {
                 ProgressView()
             } else if people.isEmpty {
-                ContentUnavailableView("No faces yet", systemImage: "person.crop.circle",
-                                       description: Text("Run the faces step on a recording."))
+                ContentUnavailableView("No people yet", systemImage: "person.crop.circle",
+                                       description: Text("People you see appear here."))
             } else {
                 List(people) { person in
                     NavigationLink {

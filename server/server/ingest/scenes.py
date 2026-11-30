@@ -334,15 +334,6 @@ def listed_objects(frames: list[dict], references: list[str]) -> dict[int, dict]
     return found
 
 
-def object_boxes(frames: list[dict], references: list[str]) -> dict[int, list[float]]:
-    """Return the box of each listed object a thing was said to be, by frame id."""
-    return {
-        frame_id: [float(value) for value in item["box"]]
-        for frame_id, item in listed_objects(frames, references).items()
-        if item.get("box")
-    }
-
-
 def box_of(item: dict | None) -> list[float] | None:
     """Return a caption object's box as numbers, if it has one."""
     return [float(value) for value in item["box"]] if item and item.get("box") else None

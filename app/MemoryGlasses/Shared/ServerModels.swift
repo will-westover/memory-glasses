@@ -5,8 +5,6 @@ struct MomentSummary: Decodable, Identifiable, Hashable {
     let source: String
     let startedAt: Date
     let durationSeconds: Double
-    let frames: Int
-    let hasSound: Bool
     let place: String?
     let cover: String?
     var title: String? = nil
@@ -33,7 +31,6 @@ struct Frame: Decodable, Identifiable {
     let people: [PersonTag]
     let position: Position?
     let room: String?
-    var short: String? = nil
 }
 
 struct Position: Decodable, Hashable {
@@ -114,7 +111,6 @@ struct MomentDetail: Decodable {
     let id: String
     let frames: [Frame]
     let transcript: [SpokenLine]
-    let summaries: [Fact]
     let hasVideo: Bool
     let framesPerMinute: Double?
     let hasMesh: Bool
@@ -153,24 +149,17 @@ struct Answer: Codable {
     let answer: String
     let found: Bool
     let sources: [Fact]
-    let modelCalls: Int
     let seconds: Double
     let usd: Double
     var highlight: Int? = nil
     var layout: String? = nil
     var followUps: [String]? = nil
-    var nextSteps: [NextStep]? = nil
 
     var featuredSource: Fact? {
         guard let highlight, sources.indices.contains(highlight) else { return sources.first { $0.image != nil } }
 
         return sources[highlight]
     }
-}
-
-struct NextStep: Codable, Hashable {
-    let label: String
-    let question: String
 }
 
 struct Counts: Decodable {
@@ -190,8 +179,6 @@ struct StepCost: Decodable, Identifiable {
 struct Scores: Decodable {
     let questions: Int
     let score: Double
-    let supported: Double
-    let retrieved: Double
     let seconds: Double
     let usd: Double
 }
@@ -232,7 +219,6 @@ struct GlassesSettings: Codable, Equatable {
 struct GlassesStatus: Decodable {
     let sending: Bool
     let photos: Int
-    let secondsSinceLast: Double?
     let processing: Int
 }
 

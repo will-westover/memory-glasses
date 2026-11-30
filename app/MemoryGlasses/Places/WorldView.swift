@@ -23,7 +23,6 @@ struct WorldView: View {
             .navigationTitle("World")
             .navigationDestination(for: WorldPlace.self) { PlaceSceneView(place: $0) }
             .navigationDestination(for: MomentRoute.self) { MomentView(link: $0) }
-            .navigationDestination(for: Fact.self) { FrameView(fact: $0) }
             .navigationDestination(item: $selectedPlace) { PlaceSceneView(place: $0) }
             .navigationDestination(item: $selectedMoment) { MomentView(link: $0) }
             .task { await load() }

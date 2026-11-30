@@ -44,7 +44,6 @@ def turn_json(turn: dict, details: dict) -> dict:
             "highlight": turn["highlight"],
             "layout": turn["layout"],
             "follow_ups": turn["follow_ups"],
-            "next_steps": turn["next_steps"],
         }
 
     return {

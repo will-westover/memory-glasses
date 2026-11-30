@@ -64,7 +64,7 @@ def main() -> int:
             counts = build_after_captions(conn, recording_id)
             print(recording_id, "  ".join(f"{counts.get(kind, 0)} {kind}" for kind in KINDS))
 
-        usd = db.step_cost(conn, "embed") + db.step_cost(conn, "summary")
+        usd = sum(db.step_cost(conn, step) for step in ("embed", "scene-narrative", "scene-things"))
 
     print(f"Total spent on summaries and embedding so far: ${usd:.5f}.")
 

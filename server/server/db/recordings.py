@@ -29,14 +29,6 @@ def recording_files(manifest: dict) -> dict:
     }
 
 
-def save_recording_files(conn: psycopg.Connection, recording_id: str, manifest: dict) -> None:
-    """Store what a manifest says was kept with a recording."""
-    conn.execute(
-        "update recording set video_file = %(video)s, frames_per_minute = %(rate)s, extras = %(extras)s where id = %(id)s",
-        {"id": recording_id, **recording_files(manifest)},
-    )
-
-
 def kept_files(conn: psycopg.Connection, recording_id: str) -> dict:
     """Return whether a recording kept its video and a lidar mesh, and its frame rate."""
     video, rate, extras = conn.execute(

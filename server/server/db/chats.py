@@ -86,7 +86,6 @@ def turn_from(question: dict, replies: list[dict]) -> dict:
         "highlight": kept.index(highlight) if highlight in kept else None,
         "layout": (answer or {}).get("layout") or "text",
         "follow_ups": (answer or {}).get("follow_ups") or [],
-        "next_steps": (answer or {}).get("next_steps") or [] if answer and not answer["found"] else [],
     }
 
 

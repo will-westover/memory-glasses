@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from server import db
 from server.shared import storage
 from server.shared.config import FRAMES_PER_MINUTE
-from server.ingest.facts import first_sentence
 from server.ingest.recording import MAX_FRAMES_PER_MINUTE
 
 
@@ -145,7 +144,6 @@ def frame_json(frame: dict) -> dict:
         "offset_seconds": frame["offset_seconds"],
         "image": image_url(frame["image_path"]),
         "summary": frame["summary"],
-        "short": first_sentence(frame["summary"]) if frame["summary"] else None,
         "objects": [{"name": item["name"], "location": item["location"]} for item in frame["objects"]],
         "texts": [{"text": text, "surface": surface} for text, surface in frame["texts"]],
         "people": [

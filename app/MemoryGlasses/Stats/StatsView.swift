@@ -8,11 +8,24 @@ struct StatsView: View {
         "caption": "Describing photos",
         "transcript": "Transcribing speech",
         "summary": "Describing scenes",
+        "scene-narrative": "Describing scenes",
+        "scene-things": "Listing things",
         "link": "Matching things",
+        "link-spot": "Matching things",
+        "link-distinct": "Matching things",
+        "changes": "Noticing changes",
+        "conversations": "Grouping conversations",
         "activities": "Grouping activities",
         "day": "Summing up days",
         "overview": "Titling recordings",
         "rooms": "Naming rooms",
+        "place-rooms": "Naming rooms",
+        "frame-rooms": "Naming rooms",
+        "room-name": "Naming rooms",
+        "title": "Naming chats",
+        "embed-rename": "Indexing",
+        "transcript-compare": "Transcribing speech",
+        "space": "Finding places",
         "place": "Finding places",
         "when": "Working out the time",
         "embed": "Indexing",
@@ -155,7 +168,7 @@ struct EvalSection: View {
                                 }
                             }
 
-                        Text("\(scores.questions) questions · \(dollars(scores.usd)) per answer")
+                        Text("\(scores.questions) answers · \(dollars(scores.usd)) per answer")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

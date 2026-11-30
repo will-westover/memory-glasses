@@ -97,7 +97,7 @@ struct RecordView: View {
             status("Uploading \(Int(fraction * 100))%", progress: fraction)
         case .uploaded:
             VStack(spacing: 12) {
-                status("Uploaded. It's being processed and will appear on the Timeline.", progress: nil)
+                status("Uploaded. It will appear in Memories soon.", progress: nil)
                 Button("Done") { dismiss() }
                     .buttonStyle(FilledButton())
             }

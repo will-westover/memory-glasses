@@ -47,7 +47,7 @@ struct GlassesView: View {
                         Slider(value: $settings.framesPerMinute, in: 0...GlassesSettings.maxFramesPerMinute, step: 1) { editing in
                             if !editing { Task { await save() } }
                         }
-                        .accessibilityLabel("Pictures a minute")
+                        .accessibilityLabel("Photos a minute")
                     }
                     .redacted(reason: settingsLoaded ? [] : .placeholder)
                     .disabled(!serverReachable || !settingsLoaded)
@@ -136,7 +136,7 @@ struct GlassesView: View {
         case .waiting:
             return "Connected. Waiting for the first photo."
         case .paused:
-            return "Turn recording on to start a new moment."
+            return "Recording is off."
         case .disconnected:
             if let processing = glassesStatus?.processing, processing > 0 {
                 return processing == 1 ? "Processing a recording" : "Processing \(processing) recordings"

@@ -34,7 +34,7 @@ struct RoomView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) {
-                Text("Drag to turn, pinch to zoom, tap a frame to open it.")
+                Text("Drag to turn, pinch to zoom, tap a photo to open it.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 8)

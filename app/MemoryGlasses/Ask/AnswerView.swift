@@ -118,21 +118,6 @@ struct AnswerView: View {
                 .scrollClipDisabled()
             }
 
-            if !answer.found, let steps = answer.nextSteps, !steps.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(steps, id: \.self) { step in
-                        Button { ask(step.question) } label: {
-                            Label(step.label, systemImage: "arrow.turn.down.right")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(Color(.secondarySystemBackground), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
             if latest, let followUps = answer.followUps, !followUps.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {

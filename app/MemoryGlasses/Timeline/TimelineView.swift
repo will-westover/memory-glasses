@@ -82,12 +82,11 @@ struct TimelineView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { recording = true } label: { Image(systemName: "record.circle") }
-                        .accessibilityLabel("Record a moment")
+                        .accessibilityLabel("Record")
                 }
             }
             .fullScreenCover(isPresented: $recording, onDismiss: { Task { await load() } }) { RecordView() }
             .navigationDestination(for: MomentRoute.self) { MomentView(link: $0) }
-            .navigationDestination(for: Fact.self) { FrameView(fact: $0) }
             .task { await load() }
             .task(id: active.map(\.id)) { await watchUploads() }
             .task(id: query) { await search() }
@@ -229,7 +228,7 @@ struct UploadRow: View {
             .frame(width: 56, height: 56)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(upload.status == "failed" ? "Processing failed" : "New moment")
+                Text(upload.status == "failed" ? "Processing failed" : "New recording")
                     .font(.body.weight(.medium))
 
                 Text(upload.status == "failed" ? (upload.error ?? "") : (upload.step ?? "Waiting") + "…")

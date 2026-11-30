@@ -51,15 +51,6 @@ def test_a_box_is_kept_inside_the_picture():
     assert clean_box([0.1, 0.2]) is None
 
 
-def test_a_renamed_thing_still_gets_the_box_of_the_object_it_was_said_to_be():
-    from server.ingest.scenes import object_boxes
-
-    photo = frame(5, 0.0)
-    photo["objects"] = [{"name": "green bean pods", "location": "in a bowl", "box": [0, 0.5, 0.25, 0.25]}]
-
-    assert object_boxes([photo], ["1.1", "1.9", "x"]) == {5: [0.0, 0.5, 0.25, 0.25]}
-
-
 def test_a_frame_fact_names_the_people_and_room():
     fact = frame_fact(frame(1, 0.0, room="Kitchen", people=["Friend 1"]), "Home")
 

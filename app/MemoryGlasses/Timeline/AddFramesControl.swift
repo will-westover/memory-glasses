@@ -113,7 +113,7 @@ struct AddFramesControl: View {
                 return
             case "failed":
                 progressMessage = nil
-                problem = upload.error ?? "Adding photos failed."
+                problem = upload.error ?? "Processing photos failed."
                 return
             default:
                 progressMessage = (upload.step ?? "Waiting") + "…"

@@ -1,7 +1,6 @@
 """Recordings: the list, one recording's page, and its audio, video, path, mesh and images."""
 
 import math
-import re
 from datetime import datetime
 
 import psycopg
@@ -21,7 +20,6 @@ from server.api.shared import (
     MAX_CLIP_SECONDS,
     Rate,
     connection,
-    fact_json,
     frame_json,
     image_url,
     redirect_to_stored,
@@ -61,39 +59,21 @@ def recordings(
     ]
 
 
-def without_place(text: str) -> str:
-    """Return a scene's text without the room and place the search index adds to its end."""
-    return re.sub(r"(\s+(Room:|At) [^.]+\.)+$", "", text)
-
-
 @router.get("/moments/{recording_id}")
 def recording(recording_id: str, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return one recording's frames, transcript and scenes for the timeline."""
+    """Return one recording's frames, transcript and activities for its page."""
     if not db.recording_start_and_location(conn, recording_id):
         raise HTTPException(404, "no such recording")
 
     title, overview = db.recording_overview(conn, recording_id)
-    scenes = db.scene_facts(conn, recording_id)
-    titles = db.scene_titles(conn, recording_id)
 
     return {
         "id": recording_id,
         "title": title,
         "overview": overview,
-        "chapters": [
-            {
-                "id": fact["id"],
-                "start": fact["offset_seconds"],
-                "end": fact["end_offset_seconds"],
-                "title": titles.get(fact["id"]),
-                "text": without_place(fact["text"]),
-            }
-            for fact in scenes
-        ],
         "activities": db.recording_activities(conn, recording_id),
         "frames": [frame_json(frame) for frame in db.captioned_frames(conn, recording_id)],
         "transcript": db.transcript_lines(conn, recording_id),
-        "summaries": [fact_json(fact) for fact in scenes],
         **db.kept_files(conn, recording_id),
         "place": db.recording_place(conn, recording_id),
     }
