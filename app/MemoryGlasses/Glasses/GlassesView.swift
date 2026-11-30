@@ -58,21 +58,6 @@ struct GlassesView: View {
                 }
 
                 Section {
-                    HStack(spacing: 14) {
-                        GlassesDisplayPreview(settings: settings, lines: displayLines)
-                            .frame(width: 96)
-                            .opacity(settingsLoaded ? 1 : 0.3)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Showing now")
-                                .font(.subheadline.weight(.medium))
-
-                            Text(link.state == .connected ? displayLines.joined(separator: " · ") : "Changes apply when the glasses connect")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
                     NavigationLink {
                         DisplaySetup(settings: $settings, save: save)
                     } label: {
@@ -159,14 +144,6 @@ struct GlassesView: View {
 
     private var photos: Int {
         glassesStatus?.sending == true ? glassesStatus?.photos ?? 0 : link.photosSent
-    }
-
-    private var displayLines: [String] {
-        if settings.displayPattern { return ["Aa 0123"] }
-
-        let text = link.glassesDisplayText.isEmpty ? (settings.recording ? "Rec \(photos)" : "Paused") : link.glassesDisplayText
-
-        return [text]
     }
 
     private var rateLabel: String {

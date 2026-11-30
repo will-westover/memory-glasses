@@ -39,6 +39,12 @@ struct TimelineView: View {
 
                         ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
                             Section {
+                                Text(day.formatted(.dateTime.weekday(.wide).month().day()))
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                    .listRowSeparator(.hidden)
+                                    .padding(.top, 8)
+
                                 ForEach(byDay[day] ?? []) { moment in
                                     NavigationLink(value: MomentRoute(id: moment.id, startedAt: moment.startedAt)) {
                                         VStack(alignment: .leading, spacing: 6) {
@@ -54,16 +60,6 @@ struct TimelineView: View {
                                         }
                                     }
                                 }
-                            } header: {
-                                Text(day.formatted(.dateTime.weekday(.wide).month().day()))
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                    .textCase(nil)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 6)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color(.systemBackground))
-                                    .listRowInsets(EdgeInsets())
                             }
                         }
                     }
