@@ -26,24 +26,22 @@ struct GlassesView: View {
 
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 6) {
-                                Text(rateLabel)
+                        HStack(alignment: .center, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(settings.framesPerMinute == 0 ? "No photos" : "\(Int(settings.framesPerMinute))")
                                     .font(.headline)
-                                    .lineLimit(1)
+                                    .monospacedDigit()
 
-                                Spacer(minLength: 4)
-
-                                presetButtons
+                                if settings.framesPerMinute > 0 {
+                                    Text("photos a minute")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
 
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(rateLabel)
-                                    .font(.headline)
-                                    .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
 
-                                HStack(spacing: 6) { presetButtons }
-                            }
+                            presetButtons
                         }
 
                         Slider(value: $settings.framesPerMinute, in: 0...GlassesSettings.maxFramesPerMinute, step: 1) { editing in
@@ -144,10 +142,6 @@ struct GlassesView: View {
 
     private var photos: Int {
         glassesStatus?.sending == true ? glassesStatus?.photos ?? 0 : link.photosSent
-    }
-
-    private var rateLabel: String {
-        settings.framesPerMinute == 0 ? "No photos" : "\(Int(settings.framesPerMinute)) photos a minute"
     }
 
     private func watchGlasses() async {
