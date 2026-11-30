@@ -368,7 +368,7 @@ def print_comparison(before_rows: list[dict], after_rows: list[dict]) -> None:
 
 def load_run(name: str) -> list[dict]:
     """Return the rows of a saved run, by file name or path."""
-    path = pathlib.Path(name) if pathlib.Path(name).exists() else RUNS_DIR / name
+    path = pathlib.Path(name) if pathlib.Path(name).exists() else RUNS_DIR / pathlib.Path(name).name
 
     return json.loads(path.read_text())["rows"]
 
