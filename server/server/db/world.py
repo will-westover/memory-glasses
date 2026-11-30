@@ -175,13 +175,31 @@ def seen_again(conn: psycopg.Connection, recording_id: str) -> list[tuple[dict, 
 
     return [
         (
-            {"thing_id": thing_id, "name": name, "at": at, "where": where, "details": details, "room": room,
-             "frame_id": frame_id, "offset_seconds": float(offset)},
+            {
+                "thing_id": thing_id,
+                "name": name,
+                "at": at,
+                "where": where,
+                "details": details,
+                "room": room,
+                "frame_id": frame_id,
+                "offset_seconds": float(offset),
+            },
             {"at": before_at, "where": before_where, "details": before_details, "room": before_room},
         )
         for (
-            thing_id, name, at, where, details, room, frame_id, offset,
-            before_at, before_where, before_details, before_room,
+            thing_id,
+            name,
+            at,
+            where,
+            details,
+            room,
+            frame_id,
+            offset,
+            before_at,
+            before_where,
+            before_details,
+            before_room,
         ) in rows
     ]
 
@@ -239,8 +257,15 @@ def recording_events(conn: psycopg.Connection, recording_id: str) -> list[dict]:
     )
 
     return [
-        {"id": event_id, "level": level, "parent_id": parent, "start": start, "end": end, "title": title,
-         "summary": summary}
+        {
+            "id": event_id,
+            "level": level,
+            "parent_id": parent,
+            "start": start,
+            "end": end,
+            "title": title,
+            "summary": summary,
+        }
         for event_id, level, parent, start, end, title, summary in rows
     ]
 
@@ -407,9 +432,7 @@ def recording_event(conn: psycopg.Connection, recording_id: str) -> int | None:
 def save_recording_event(conn: psycopg.Connection, recording_id: str, title: str, overview: str) -> int:
     """Store the event spanning a whole recording, keeping its place in the day, and make it the root of its events."""
     event_id = recording_event(conn, recording_id)
-    span = (
-        "select started_at, started_at + make_interval(secs => coalesce(duration_seconds, 0)) from recording where id = %s"
-    )
+    span = "select started_at, started_at + make_interval(secs => coalesce(duration_seconds, 0)) from recording where id = %s"
     start, end = conn.execute(span, (recording_id,)).fetchone()
 
     if event_id:

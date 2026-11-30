@@ -14,9 +14,7 @@ class NextStep(BaseModel):
 
 
 class Answer(BaseModel):
-    answer: str = Field(
-        description="The answer in plain words, with [fact number] after each claim"
-    )
+    answer: str = Field(description="The answer in plain words, with [fact number] after each claim")
     found: bool = Field(description="True if the facts answer the question, false if they do not")
     sources: list[int] = Field(description="Numbers of the facts the answer rests on, in the order first used")
     highlight: int | None = Field(

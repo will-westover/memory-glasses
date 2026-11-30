@@ -190,7 +190,9 @@ def timeline(conn: psycopg.Connection, start, end, recordings: list[str] | None 
     )
 
 
-def fact_vectors(conn: psycopg.Connection, recording_id: str | None = None, event_id: int | None = None) -> dict[str, str]:
+def fact_vectors(
+    conn: psycopg.Connection, recording_id: str | None = None, event_id: int | None = None
+) -> dict[str, str]:
     """Return the embedding of each text a recording's facts, or one event's, already have."""
     rows = conn.execute(
         "select text, embedding::text from fact where recording_id = %s or event_id = %s", (recording_id, event_id)

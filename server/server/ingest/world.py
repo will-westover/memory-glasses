@@ -1,23 +1,13 @@
-"""Build a recording's world with the model: its scenes, what was said in them, the things and people seen, links to
-things seen before, what changed, activities, conversations and its day; then write its facts from all of that.
-
-uv run python -m server.ingest.world <recording id>...
-uv run python -m server.ingest.world <recording id> --scenes
+"""Scenes and things, with the model: a recording's frames are grouped into scenes, each scene is described with what
+was said in it and the things and people seen, and all of it is stored with each sighting.
 """
 
-import argparse
-import sys
 from datetime import timedelta
 
 from server import db
 from server.shared import llm
 from server.shared.config import SUMMARY_MODEL, minutes_seconds
-from server.ingest.activities import write_activities
-from server.ingest.changes import write_changes
-from server.ingest.facts import KINDS, frame_fact, project_facts, recording_place_name, scene_span, vectors_for
-from server.ingest.link import link_recording
-from server.ingest.overview import write_overview
-from server.ingest.spots import place_things
+from server.ingest.facts import frame_fact, recording_place_name, scene_span, vectors_for
 from server.ingest.scenes import (
     Said,
     best_crop,
@@ -37,9 +27,7 @@ def said_by_passage(passages: list[list[dict]], said: list[Said]) -> list[tuple[
     """Return each passage the model summarised with its summary, matched by passage number."""
     by_number = {item.passage: item.text for item in reversed(said)}
 
-    return [
-        (passage, by_number[number]) for number, passage in enumerate(passages, start=1) if number in by_number
-    ]
+    return [(passage, by_number[number]) for number, passage in enumerate(passages, start=1) if number in by_number]
 
 
 def remember_scene(frames: list[dict], described, known: list[dict], scene: int) -> None:
@@ -82,7 +70,14 @@ def save_scene(conn, recording_id: str, frames: list[dict], passages: list[list[
 
     for passage, text in said_by_passage(passages, told.said if told else []):
         start = passage[0]["at"]
-        db.save_passage(conn, recording_id, scene_id, start, start + timedelta(seconds=passage[-1]["end"] - passage[0]["start"]), text)
+        db.save_passage(
+            conn,
+            recording_id,
+            scene_id,
+            start,
+            start + timedelta(seconds=passage[-1]["end"] - passage[0]["start"]),
+            text,
+        )
 
     return scene_id
 
@@ -123,10 +118,8 @@ def scene_inputs(conn, recording_id: str) -> tuple:
     return frames, {text: vectors[text] for text in texts}, [vectors[text] for text in texts], passages
 
 
-def build_world(conn, recording_id: str) -> dict[str, int]:
-    """Build a recording's world with the model and write its facts. Return how many facts of each kind it has."""
-    llm.require_price(SUMMARY_MODEL)
-
+def build_scenes_and_things(conn, recording_id: str) -> tuple[list[list[dict]], dict[str, str]]:
+    """Describe and store a recording's scenes and things; return its passages and each frame text's embedding."""
     frames, frame_vectors, ordered, passages = scene_inputs(conn, recording_id)
     groups = group_scenes(frames, [vector(text) for text in ordered], passages)
 
@@ -139,19 +132,7 @@ def build_world(conn, recording_id: str) -> dict[str, int]:
         db.lock_recording(conn, recording_id)
         save_world(conn, recording_id, groups, described, known, thing_vectors)
 
-    place_things(conn, recording_id)
-    conn.commit()
-    link_recording(conn, recording_id)
-    write_changes(conn, recording_id)
-
-    for later in db.later_recordings_seeing_again(conn, recording_id):
-        write_changes(conn, later)
-        project_facts(conn, later)
-
-    write_overview(conn, recording_id)
-    write_activities(conn, recording_id, passages)
-
-    return project_facts(conn, recording_id, frame_vectors)
+    return passages, frame_vectors
 
 
 def print_scenes(conn, recording_id: str) -> None:
@@ -168,29 +149,3 @@ def print_scenes(conn, recording_id: str) -> None:
         print(
             f"  {minutes_seconds(start):>6} to {minutes_seconds(end):>6}  {len(members):>3} frames  {reason:<16} {', '.join(rooms)}"
         )
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Build recordings' worlds with the model, then their facts.")
-    parser.add_argument("recording_ids", nargs="+")
-    parser.add_argument("--scenes", action="store_true", help="only print the scenes each recording would get")
-    args = parser.parse_args()
-
-    with db.connect() as conn:
-        for recording_id in args.recording_ids:
-            if args.scenes:
-                print_scenes(conn, recording_id)
-                continue
-
-            counts = build_world(conn, recording_id)
-            print(recording_id, "  ".join(f"{counts.get(kind, 0)} {kind}" for kind in KINDS))
-
-        usd = db.step_cost(conn, "embed") + db.step_cost(conn, "summary")
-
-    print(f"Total spent on summaries and embedding so far: ${usd:.5f}.")
-
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

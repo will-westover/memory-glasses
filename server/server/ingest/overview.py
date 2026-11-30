@@ -43,7 +43,6 @@ def write_overview(conn, recording_id: str) -> Overview | None:
 
     written = response.output_parsed
     db.save_overview(conn, recording_id, written.title, written.overview)
-    conn.commit()
 
     return written
 
@@ -60,6 +59,7 @@ def main() -> int:
 
         for recording_id in recording_ids:
             written = write_overview(conn, recording_id)
+            conn.commit()
             print(f"{recording_id}: {written.title if written else 'no scenes'}")
 
     return 0

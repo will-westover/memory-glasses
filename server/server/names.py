@@ -27,7 +27,9 @@ def replaced(text: str | None, old: str, new: str) -> str | None:
     return re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", lambda _: new, text)
 
 
-def swap_in_rows(conn: psycopg.Connection, table: str, columns: list[str], rows: list[tuple], old: str, new: str) -> list:
+def swap_in_rows(
+    conn: psycopg.Connection, table: str, columns: list[str], rows: list[tuple], old: str, new: str
+) -> list:
     """Swap a name in the given columns of (id, *columns) rows of a table, and return the rows that changed."""
     changed = [
         (row_id, *[replaced(value, old, new) for value in values])
@@ -104,7 +106,7 @@ def merge_person(conn: psycopg.Connection, person_id: int, into: int) -> list[st
 
 
 def main() -> int:
-    from server.ingest.world import build_world
+    from server.ingest.after_captions import build_after_captions
 
     parser = argparse.ArgumentParser(description="Name, merge and forget people.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -154,7 +156,7 @@ def main() -> int:
         conn.commit()
 
         for recording_id in rebuild:
-            build_world(conn, recording_id)
+            build_after_captions(conn, recording_id)
 
         for person in db.list_people(conn):
             print(

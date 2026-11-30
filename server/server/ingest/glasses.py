@@ -77,7 +77,7 @@ def frame_durations(names: list[str]) -> list[float]:
 
 
 def parts(names: list[str]) -> list[list[str]]:
-    """Split a glasses upload's frame names wherever no photo came for a long while, so each part is one stretch of wear."""
+    """Split a glasses upload's frame names wherever no photo came for a long while, so each part becomes its own recording."""
     groups: list[list[str]] = []
     last = None
 

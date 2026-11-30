@@ -42,8 +42,9 @@ recordings → changes → activities/conversations/day → searchable facts the
 5. When the upload ends, a worker job joins the photos into a video: `process_glasses` in
    [jobs/jobs.py](server/server/jobs/jobs.py).
 6. The pipeline keeps the sharp frames, each with a small copy for lists ([ingest/thumbs.py](server/server/ingest/thumbs.py)), transcribes the speech, captions each frame (with the words spoken around
-   it), finds faces and rooms, and builds the world model: [ingest/pipeline.py](server/server/ingest/pipeline.py). The result is a
-   recording.
+   it), finds faces and rooms, and builds the world model: [ingest/pipeline.py](server/server/ingest/pipeline.py). Every
+   step after captions (steps 8 to 11) runs in order from
+   [ingest/after_captions.py](server/server/ingest/after_captions.py). The result is a recording.
 7. The audio becomes timed lines, each with a voiceprint: [ingest/transcript.py](server/server/ingest/transcript.py).
    Silero VAD finds the runs of speech, each run is transcribed on its own by `gpt-transcribe`
    (with `gpt-live-transcribe` when that hears nothing), and WeSpeaker gives each line a voiceprint:
@@ -60,7 +61,8 @@ recordings → changes → activities/conversations/day → searchable facts the
    map. Each of the others is
    compared with the closest-reading earlier things at the same place (anywhere, if the place is unknown) by a vision
    check of the two photo crops. It links only when certain and no other candidate could be it; a link never moves anything, so it can be
-   undone: [ingest/link.py](server/server/ingest/link.py).
+   undone: [ingest/link/](server/server/ingest/link/) (`recognisable.py`, `nearby.py`, `photos.py`, run in order by
+   `things.py`).
    Each thing seen again is compared with the last time it was seen; if it moved to other furniture or its state
    changed, one sentence on it is kept on that sighting: [ingest/changes.py](server/server/ingest/changes.py).
    In phone recordings with a lidar mesh, each thing's box is traced from the camera onto the mesh to give its spot

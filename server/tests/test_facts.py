@@ -255,7 +255,9 @@ def test_without_a_model_answer_objects_are_merged_by_name():
 
     remember_scene(frames, None, known, 0)
 
-    assert [(item["name"], [sighting[0]["id"] for sighting in item["sightings"]]) for item in known] == [("Mug", [1, 2])]
+    assert [(item["name"], [sighting[0]["id"] for sighting in item["sightings"]]) for item in known] == [
+        ("Mug", [1, 2])
+    ]
 
 
 def test_a_thing_seen_again_in_a_later_scene_stays_one_thing():

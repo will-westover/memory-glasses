@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from server import db
 from server.shared import llm, storage
 from server.shared.config import DATA_DIR, SUMMARY_MODEL, NEIGHBOUR_METRES
-from server.ingest.world import build_world
+from server.ingest.after_captions import build_after_captions
 from server.ingest.poses import load_poses
 from server.shared.gps import distance_m
 
@@ -325,7 +325,7 @@ def label_rooms(conn, recording_id: str) -> dict[str, int]:
 
 def rebuild(conn) -> None:
     """Put every recording at a place again, oldest first, as if each had just been recorded, and relabel its rooms,
-    all in one transaction; then build each recording's world again."""
+    all in one transaction; then build everything after captions again."""
     recording_ids = db.recording_ids_oldest_first(conn)
     conn.commit()
 
@@ -339,7 +339,7 @@ def rebuild(conn) -> None:
             print(f"{recording_id}: place {place_id}, rooms {counts}")
 
     for recording_id in recording_ids:
-        build_world(conn, recording_id)
+        build_after_captions(conn, recording_id)
         conn.commit()
 
 
@@ -361,7 +361,7 @@ def main() -> int:
                 )
         elif args.command == "label":
             print(label_rooms(conn, args.recording_id))
-            build_world(conn, args.recording_id)
+            build_after_captions(conn, args.recording_id)
             conn.commit()
         else:
             rebuild(conn)

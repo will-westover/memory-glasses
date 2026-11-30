@@ -49,7 +49,13 @@ class Tool:
         properties = {name: {"type": kind, "description": text} for name, (kind, text) in self.parameters.items()}
         parameters = {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
 
-        return {"type": "function", "name": self.name, "description": self.guide, "strict": True, "parameters": parameters}
+        return {
+            "type": "function",
+            "name": self.name,
+            "description": self.guide,
+            "strict": True,
+            "parameters": parameters,
+        }
 
 
 def between(arguments: dict) -> str:
@@ -112,7 +118,9 @@ def now_line(seen: dict | None) -> str:
     if seen is None:
         return ""
 
-    room = seen["room"] if seen["room"] and seen["room"].lower() not in ("room", (seen["place"] or "").lower()) else None
+    room = (
+        seen["room"] if seen["room"] and seen["room"].lower() not in ("room", (seen["place"] or "").lower()) else None
+    )
     where = ", ".join(part for part in (seen["place"], room and f"room: {room}", seen["where"]) if part)
     details = f" ({seen['details']})" if seen["details"] else ""
     near = f"; near {', '.join(seen['near'])}" if seen.get("near") else ""

@@ -11,7 +11,7 @@ from server import db
 from server.ingest import glasses, pipeline
 from server.shared import storage
 from server.shared.config import DATA_DIR, FRAMES_PER_MINUTE
-from server.ingest.world import build_world
+from server.ingest.after_captions import build_after_captions
 from server.shared.files import current_extras, video_path
 
 UPLOADS_DIR = DATA_DIR / "uploads"
@@ -78,7 +78,7 @@ def process_ended_glasses_uploads() -> list[str]:
 
 
 def process_glasses(job_id, task: dict) -> None:
-    """Turn a stopped glasses upload into one video per stretch of wear and process each like any upload."""
+    """Turn a stopped glasses upload into one video per recording and process each like any upload."""
     folder = glasses.GLASSES_DIR / task["glasses_upload"]
 
     try:
@@ -182,7 +182,7 @@ def rebuild_facts(job_id, recording_ids: list[str]) -> None:
     with db.connect() as conn:
         try:
             for recording_id in recording_ids:
-                build_world(conn, recording_id)
+                build_after_captions(conn, recording_id)
 
             db.update_job(conn, job_id, status="ready")
         except Exception as error:

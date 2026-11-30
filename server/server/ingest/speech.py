@@ -201,7 +201,7 @@ def fbank(samples: np.ndarray) -> np.ndarray:
 
 
 def voice_embedding(samples: np.ndarray) -> list[float] | None:
-    """Return a unit-length 256-number voiceprint of one stretch of speech, or None if it is too short."""
+    """Return a unit-length 256-number voiceprint of one speech line, or None if it is too short."""
     if len(samples) < MIN_VOICE_SECONDS * SAMPLE_RATE:
         return None
 

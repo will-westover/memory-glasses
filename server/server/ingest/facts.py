@@ -15,7 +15,17 @@ from server.shared.gps import place_for
 from server.ingest.scenes import group_passages, spoken
 
 KINDS = (
-    "frame", "person", "object", "text", "speech", "said", "scene", "recording", "activity", "conversation", "change",
+    "frame",
+    "person",
+    "object",
+    "text",
+    "speech",
+    "said",
+    "scene",
+    "recording",
+    "activity",
+    "conversation",
+    "change",
 )
 
 
@@ -154,8 +164,11 @@ def scene_facts(stored: dict, scene: dict, frames: list[dict], passages: list[li
     )
     facts += [
         covering(
-            "person", f"{name} was there.{where} {context}", shown,
-            thing_id=person_id, **in_scene,
+            "person",
+            f"{name} was there.{where} {context}",
+            shown,
+            thing_id=person_id,
+            **in_scene,
         )
         for (person_id, name), shown in people.items()
     ]
@@ -226,8 +239,13 @@ def change_facts(stored: dict) -> list[dict]:
 
     return [
         fact(
-            "change", sighting["change"], sighting["at"], sighting["offset_seconds"], sighting["offset_seconds"],
-            frame_ids=[sighting["frame_id"]], thing_id=sighting["thing_id"],
+            "change",
+            sighting["change"],
+            sighting["at"],
+            sighting["offset_seconds"],
+            sighting["offset_seconds"],
+            frame_ids=[sighting["frame_id"]],
+            thing_id=sighting["thing_id"],
         )
         for sighting in changed.values()
     ]

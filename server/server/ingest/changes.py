@@ -36,8 +36,7 @@ def described(sighting: dict) -> str:
 
 
 def write_changes(conn, recording_id: str) -> int:
-    """Compare each thing seen again in a recording with the last time it was seen, store what changed on its
-    sighting, and return how many changes there were."""
+    """Store on each sighting of a thing seen again what changed since last time, and return how many changed."""
     pairs = db.seen_again(conn, recording_id)
     found = []
 
@@ -63,6 +62,5 @@ def write_changes(conn, recording_id: str) -> int:
         for change in found
     ]
     db.save_changes(conn, recording_id, changes)
-    conn.commit()
 
     return len(changes)

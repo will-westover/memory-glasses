@@ -115,7 +115,9 @@ def coverage_text(recordings: list[dict], start: datetime, end: datetime) -> str
 
     if len("\n".join(lines)) > COVERAGE_CHARACTERS:
         lines = [line for line in lines if not line.startswith("  - ")]
-        lines.append("Scenes and conversations are left out because the range is long; ask for a shorter range to see them.")
+        lines.append(
+            "Scenes and conversations are left out because the range is long; ask for a shorter range to see them."
+        )
 
     if len("\n".join(lines)) > COVERAGE_CHARACTERS:
         lines = [line.split("): ")[0] + ")" for line in lines[:-1]] + lines[-1:]

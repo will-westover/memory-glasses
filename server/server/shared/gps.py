@@ -1,4 +1,4 @@
-"""Named GPS spots: turn coordinates into a name such as "Home"."""
+"""Named GPS places: turn coordinates into a name such as "Home"."""
 
 import argparse
 import math

@@ -1,4 +1,4 @@
-"""Run every step on a recording: frames, captions, transcript, faces, rooms and facts.
+"""Run every step on a recording: frames, transcript, captions, faces, place and rooms, then everything after captions.
 
 uv run python -m server.ingest.pipeline path/to/video.mov --frames-per-minute 30
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 from server import db, voices
 from server.shared.config import FRAMES_PER_MINUTE
 from server.ingest import places
-from server.ingest import captions, faces, recording, transcript, world
+from server.ingest import after_captions, captions, faces, recording, transcript
 
 STEPS = ("Picking frames", "Transcribing", "Describing frames", "Finding faces", "Finding rooms", "Building facts")
 
@@ -63,7 +63,7 @@ def process(
         conn.commit()
 
         on_step(STEPS[5])
-        world.build_world(conn, recording_id)
+        after_captions.build_after_captions(conn, recording_id)
 
     return recording_id
 

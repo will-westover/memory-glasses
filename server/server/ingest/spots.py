@@ -70,9 +70,8 @@ def spot(camera: list[float], box: list[float], triangles: np.ndarray) -> list[f
     return (origin + distance * direction).round(3).tolist() if distance is not None else None
 
 
-def place_things(conn, recording_id: str) -> int:
-    """Give each boxed sighting in a phone recording with a lidar mesh its spot, and each thing the middle of its
-    spots. Return how many sightings were placed."""
+def find_spots(conn, recording_id: str) -> int:
+    """Give each boxed sighting its spot on the lidar mesh and each thing the middle of its spots; return how many."""
     sightings = db.boxed_sightings_with_camera(conn, recording_id)
     mesh = storage.local_copy(MOMENTS_DIR / recording_id / "mesh.obj") if sightings else None
 
@@ -81,20 +80,22 @@ def place_things(conn, recording_id: str) -> int:
 
     triangles = load_mesh(mesh)
     spots = {sighting_id: spot(camera, box, triangles) for sighting_id, camera, box in sightings}
-    placed = {sighting_id: where for sighting_id, where in spots.items() if where}
-    db.save_spots(conn, placed)
+    found = {sighting_id: where for sighting_id, where in spots.items() if where}
+    db.save_spots(conn, found)
 
-    return len(placed)
+    return len(found)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Place a phone recording's things on its lidar mesh and show how tightly "
-                                     "each thing's spots agree, which shows whether the photos are read the right way round.")
+    parser = argparse.ArgumentParser(
+        description="Place a phone recording's things on its lidar mesh and show how tightly "
+        "each thing's spots agree, which shows whether the photos are read the right way round."
+    )
     parser.add_argument("recording_id")
     args = parser.parse_args()
 
     with db.connect() as conn:
-        print(f"{place_things(conn, args.recording_id)} sightings placed")
+        print(f"{find_spots(conn, args.recording_id)} sightings got a spot")
         conn.commit()
 
         for name, spread, count in db.spot_spread(conn, args.recording_id):

@@ -71,8 +71,9 @@ def instructions(conn, notes: str, recordings: list[str] | None = None) -> str:
     now = datetime.now().astimezone()
 
     return (
-        INSTRUCTIONS.replace("{now}", f"{now:%A %d %B %Y %H:%M} (UTC{now:%z})")
-        .replace("{recordings}", recordings_text(conn, recordings))
+        INSTRUCTIONS.replace("{now}", f"{now:%A %d %B %Y %H:%M} (UTC{now:%z})").replace(
+            "{recordings}", recordings_text(conn, recordings)
+        )
         + notes
     )
 

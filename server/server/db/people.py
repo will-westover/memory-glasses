@@ -112,9 +112,7 @@ def person_name(conn: psycopg.Connection, person_id: int) -> tuple[bool, str | N
 
 def name_person(conn: psycopg.Connection, person_id: int, name: str | None) -> bool:
     """Set or clear a person's name. Return whether they exist."""
-    return conn.execute(
-        "update thing set name = %s where id = %s and kind = 'person'", (name, person_id)
-    ).rowcount > 0
+    return conn.execute("update thing set name = %s where id = %s and kind = 'person'", (name, person_id)).rowcount > 0
 
 
 def merge_people(conn: psycopg.Connection, person_id: int, into: int) -> None:
@@ -134,9 +132,12 @@ def merge_people(conn: psycopg.Connection, person_id: int, into: int) -> None:
 
 def forget_person(conn: psycopg.Connection, person_id: int) -> bool:
     """Delete a person, everyone merged into them, and every face of them. Return whether they existed."""
-    return conn.execute(
-        "delete from thing where kind = 'person' and (id = %(id)s or merged_into = %(id)s)", {"id": person_id}
-    ).rowcount > 0
+    return (
+        conn.execute(
+            "delete from thing where kind = 'person' and (id = %(id)s or merged_into = %(id)s)", {"id": person_id}
+        ).rowcount
+        > 0
+    )
 
 
 def face_crop(conn: psycopg.Connection, face_id: int) -> tuple | None:

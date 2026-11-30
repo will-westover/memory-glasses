@@ -1,6 +1,6 @@
 """Group a recording's scenes into activities and its speech into conversations, and sum up each day."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
@@ -81,7 +81,9 @@ def ask(instructions: str, text: str, answer_type, step: str, conn):
     return response.output_parsed
 
 
-def save_activities(recording_start, scenes: list[dict], activities: list[Activity], conn, recording_id: str) -> list[dict]:
+def save_activities(
+    recording_start, scenes: list[dict], activities: list[Activity], conn, recording_id: str
+) -> list[dict]:
     """Store each activity over its scenes, and return each one's id and where it starts and ends in the recording."""
     saved = []
     db.forget_activities(conn, recording_id)
@@ -112,7 +114,11 @@ def overlap(activity: dict, start: float, end: float) -> float:
 
 
 def save_conversations(
-    recording_start, passages: list[list[dict]], conversations: list[Conversation], activities: list[dict], conn,
+    recording_start,
+    passages: list[list[dict]],
+    conversations: list[Conversation],
+    activities: list[dict],
+    conn,
     recording_id: str,
 ) -> int:
     """Store each conversation under the activity it falls in, and return how many there are."""
@@ -142,12 +148,12 @@ def save_conversations(
     return saved
 
 
-def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> dict[str, int]:
-    """Group a recording's scenes into activities and its speech into conversations, store them, and update its day."""
+def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> date | None:
+    """Store a recording's activities and conversations, and return its local day, or None if none were written."""
     scenes = db.recording_scenes(conn, recording_id)
 
     if not scenes:
-        return {}
+        return None
 
     recording_start = db.recording_start_and_location(conn, recording_id)[0]
     grouped = ask(ACTIVITY_INSTRUCTIONS, f"Scenes:\n{scene_lines(scenes)}", Activities, "activities", conn)
@@ -164,17 +170,14 @@ def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> dic
     )
 
     if grouped is None:
-        return {}
+        return None
 
     activities = save_activities(recording_start, scenes, grouped.activities, conn, recording_id)
-    conversations = save_conversations(
+    save_conversations(
         recording_start, passages, talked.conversations if talked else [], activities, conn, recording_id
     )
-    conn.commit()
 
-    write_day(conn, recording_start.astimezone().date())
-
-    return {"activity": len(activities), "conversation": conversations}
+    return recording_start.astimezone().date()
 
 
 def write_day(conn, day) -> None:
@@ -197,4 +200,3 @@ def write_day(conn, day) -> None:
     first, last = activities[0], activities[-1]
     recordings = list({item["recording_id"] for item in activities})
     db.save_day(conn, day, first["start"], last["end"], written.title, written.summary, recordings)
-    conn.commit()

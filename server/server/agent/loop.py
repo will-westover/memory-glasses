@@ -21,7 +21,9 @@ MAX_TOOL_ROUNDS = 5
 
 STEP_PHOTOS = 4
 
-FIRST_SEARCH = "A search for the question found these facts. Answer from them if they are enough; otherwise use the tools."
+FIRST_SEARCH = (
+    "A search for the question found these facts. Answer from them if they are enough; otherwise use the tools."
+)
 
 
 @dataclass
