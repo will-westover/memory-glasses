@@ -38,11 +38,11 @@ Each part runs by itself and ends with something to look at.
 3. **Captions** (done): each frame gets a summary, objects with where each one is, and text seen.
 4. **Speech-to-text** (done): the audio becomes timed transcript lines.
 5. **Facts and search** (done): captions and speech become facts and summaries, and search finds them.
-6. **Agent** (done): an answer with its sources, from three tools (search, timeline, nearby). `--plain` is one
-   search and one call, the baseline the evals compare it with.
+6. **Agent** (done): an answer with its sources, from five tools (search, timeline, coverage, thing,
+   nearby). `--plain` is one search and one call, the baseline the evals compare it with.
 7. **Evals** (done): every test question in each mode, graded by a judge model, scored per kind of question.
 8. **API** (done): FastAPI in `server/api/`, one file per area. Answers stream as server-sent events.
-9. **iPhone app** (done): Ask, Memories, World (places and people), Glasses (with Stats) and Record.
+9. **iPhone app** (done): Ask, Memories (with Record), World (places), and Glasses (with People and Stats).
 10. **Glasses firmware** (photos work, audio next): photos go to the phone over Bluetooth, with Wi-Fi as the
     fallback; firmware updates arrive over Bluetooth. They run on USB-C power; the battery isn't working yet.
 
@@ -82,13 +82,14 @@ Everything else is your call.
   processed, an upload is split into separate recordings wherever no photo came for 10 minutes.
 - Each scene is told the things seen earlier in the same rooms and in the scene just before, not the whole
   recording, so long recordings stay fast.
-- Facts cover a stretch of a recording (`fact.end_offset_seconds`, and `fact_frame` for the photos), split by code where
-  the room changes, the photos stop looking alike, there is a 30 s gap or two minutes pass.
+- Scenes are split by code where the room changes, the photos stop looking alike, there is a 30 s gap or two minutes
+  pass. A fact covers a stretch (`fact.end_offset_seconds`, and `fact_frame` for the photos).
 - Facts say where with the place the recording is filed at, else the named GPS place it started in. A day's fact
   belongs to the day's event, not to a recording; its sources show the day's first recording. Deleting a day's last
   recording deletes the day.
 - A thing seen again at the same place is linked to the earlier one (`thing.merged_into`), never moved, so a link can
-  be undone; merging two people links them the same way, and queries follow the link. Building a recording's world again makes its things again and links them afresh.
+  be undone; merging two people links them the same way, and queries follow the link. Running everything after
+  captions again (`server/server/ingest/after_captions.py`) makes a recording's things again and links them afresh.
 - The phone keeps a place-level location trail only while a glasses or in-app recording is running (not while the
   app is merely open); points go to `phone_location`, and a recording with no location of its own takes the points
   from while it ran.

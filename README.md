@@ -8,7 +8,7 @@ said, who you talked to, what you were doing, where something is. CS class final
 | Folder | What it is |
 | --- | --- |
 | [server/](server/) | Python. Turns recordings into searchable facts and answers questions. Runs on Cloud Run. |
-| [app/](app/) | The SwiftUI iPhone app: Ask, Memories, World (places and people) and Glasses (with Stats), and Record. |
+| [app/](app/) | The SwiftUI iPhone app: Ask, Memories (with Record), World (places), and Glasses (with People and Stats). |
 | [firmware/glasses/](firmware/glasses/) | Rust for the glasses (XIAO ESP32-S3 Sense): camera, display, Bluetooth, Wi-Fi. |
 | [firmware/protocol/](firmware/protocol/) | The Bluetooth protocol, defined once in Rust. Generates the app's constants. |
 | [hardware/](hardware/) | CAD, print files, parts and wiring. Start at [hardware/README.md](hardware/README.md). |
@@ -29,8 +29,8 @@ Inside `server/server/`, the same word means the same thing at every layer:
 
 ## What happens to a photo
 
-In short: photo → caption → scene narrative + things (linked within the recording) → places/rooms → link across
-recordings → changes → activities/conversations/day → searchable facts the agent reads, projected from all of that.
+In short: photo → caption → faces, place and rooms → scenes and things → spots → links to earlier recordings →
+changes → overview → activities, conversations and the day → facts, projected from all of that.
 
 1. The glasses take a photo and send it over Bluetooth in pieces: [link.rs](firmware/glasses/src/link.rs), using
    the packets in [protocol](firmware/protocol/src/lib.rs).
@@ -56,23 +56,22 @@ recordings → changes → activities/conversations/day → searchable facts the
    each thing once and links it to earlier things in the same recording. People come from faces:
    [ingest/scenes.py](server/server/ingest/scenes.py), [ingest/world.py](server/server/ingest/world.py),
    [db/world.py](server/server/db/world.py).
-9. One text call picks the new things that could be recognised again later. A thing with a
-   spot (below) is first matched, by one text call, to an earlier thing of the same kind within 1.5 m in the same room
-   map. Each of the others is
-   compared with the closest-reading earlier things at the same place (anywhere, if the place is unknown) by a vision
-   check of the two photo crops. It links only when certain and no other candidate could be it; a link never moves anything, so it can be
-   undone: [ingest/link/](server/server/ingest/link/) (`recognisable.py`, `nearby.py`, `photos.py`, run in order by
-   `things.py`).
-   Each thing seen again is compared with the last time it was seen; if it moved to other furniture or its state
-   changed, one sentence on it is kept on that sighting: [ingest/changes.py](server/server/ingest/changes.py).
-   In phone recordings with a lidar mesh, each thing's box is traced from the camera onto the mesh to give its spot
-   in metres: [ingest/spots.py](server/server/ingest/spots.py).
-10. Scenes are grouped into activities and passages into conversations (separate calls), and the day's summary is
-    rewritten from its activities: [ingest/activities.py](server/server/ingest/activities.py). Each summary is an
-    event in one tree (day, recording, activity, then scenes and conversations, and passages under scenes):
-    [db/world.py](server/server/db/world.py).
-11. Facts, the search index, are projected from all of this with no model call: one per recording, activity,
-    conversation, day, scene, thing, person, text, passage and change, each pointing at its photos and event
+9. In phone recordings with a lidar mesh, each thing's box is traced from the camera onto the mesh to give its spot
+   in metres: [ingest/spots.py](server/server/ingest/spots.py). One text call then picks the new things that could be
+   recognised again. A thing with a spot is matched, by one text call, to an earlier thing of the same kind within
+   1.5 m on the same room map; each of the others is compared with the closest-reading earlier things at the same
+   place (anywhere, if the place is unknown) by a vision check of the two photo crops. It links only when certain and
+   no other candidate could be it; a link never moves anything, so it can be undone:
+   [ingest/link/](server/server/ingest/link/) (`recognisable.py`, `nearby.py`, `photos.py`, run by `things.py`).
+   Each thing seen again is compared with the last time it was seen; if it moved or its state changed, one sentence
+   is kept on that sighting, here and in later recordings that saw it: [ingest/changes.py](server/server/ingest/changes.py).
+10. The recording gets a title and overview ([ingest/overview.py](server/server/ingest/overview.py)), scenes are
+    grouped into activities and passages into conversations, and the day's summary is rewritten from its activities:
+    [ingest/activities.py](server/server/ingest/activities.py). Each summary is an event in one tree (day, recording,
+    activity, then scenes and conversations, and passages under scenes): [db/world.py](server/server/db/world.py).
+11. Facts, the search index, are projected from all of this with no model call: one per frame, speech passage,
+    passage summary, scene, thing and person in a scene, text, change, conversation, activity and recording, each
+    pointing at its photos and event, and one per day pointing at its day event
     ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and project again;
     only text that changed is embedded again.
 
