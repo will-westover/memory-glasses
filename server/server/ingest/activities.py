@@ -14,7 +14,7 @@ happened and who was there. "Me" is the wearer.
 
 Group the scenes into activities: what the person was doing, the way they would describe their own day. An activity
 can be one scene or many; a new one starts where what the person was doing changes, not where the view changes.
-Every scene belongs to exactly one activity. Use only what is given. In titles and summaries, call the wearer "you"."""
+Every scene belongs to exactly one activity. Use only what is given. In titles and summaries, call the wearer "you" and name everyone else as given."""
 
 CONVERSATION_INSTRUCTIONS = """\
 You are given what was said in one recording from someone's camera glasses, as numbered passages with times. "Me" is
