@@ -8,7 +8,6 @@ struct MomentView: View {
     @State private var detail: MomentDetail?
     @State private var problem: String?
     @State private var showTranscript = false
-    @State private var showingMap = false
     @State private var addingPhotos = false
     @State private var index = 0
     @State private var playback = MomentPlayback()
@@ -41,17 +40,12 @@ struct MomentView: View {
         .navigationTitle(link.startedAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let detail, detail.hasMesh || path.count > 1 || detail.hasVideo {
+            if let detail, detail.hasMesh || detail.hasVideo {
                 ToolbarItem(placement: .topBarTrailing) {
-                    MomentMoreMenu(hasMesh: detail.hasMesh, hasPath: path.count > 1, hasVideo: detail.hasVideo,
-                                   showRoom: { showingRoom = true }, showMap: { showingMap = true },
+                    MomentMoreMenu(hasMesh: detail.hasMesh, hasVideo: detail.hasVideo,
+                                   showRoom: { showingRoom = true },
                                    addPhotos: { addingPhotos = true })
                 }
-            }
-        }
-        .sheet(isPresented: $showingMap) {
-            if let detail {
-                WhereYouWentSheet(path: path, frames: detail.frames, placeName: detail.place?.name, index: $index)
             }
         }
         .sheet(isPresented: $addingPhotos) {

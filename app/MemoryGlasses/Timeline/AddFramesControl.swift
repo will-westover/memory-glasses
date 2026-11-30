@@ -40,7 +40,7 @@ struct AddFramesControl: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Add more photos to look closer.")
+                Text("Take more photos from the video to look closer.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -56,7 +56,7 @@ struct AddFramesControl: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Button("Add photos: \(Int(rate)) a minute") { Task { await reprocess() } }
+                Button("Process \(Int(rate)) a minute") { Task { await reprocess() } }
                     .buttonStyle(FilledButton())
             }
 
