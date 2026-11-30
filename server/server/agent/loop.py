@@ -88,7 +88,7 @@ def first_search(run: Run, history: list):
             yield step_event("when", f"Looking from {spoken_time(start)} to {spoken_time(end)}")
 
         yield step_event("search", search_step)
-        found = search_within(asking.conn, question, SEARCH_RESULTS, asking.window, asking.moments, vector.result())
+        found = search_within(asking.conn, question, SEARCH_RESULTS, asking.window, asking.recordings, vector.result())
 
     run.show(found)
     run.keep_tool_call("first-search", "search", {"query": question}, fact_lines(found), found, [])
@@ -145,7 +145,7 @@ def run_calls(asking: Asking, calls: list[tuple[str, dict | None]]) -> list[tupl
 
     def one(name: str, arguments: dict | None, conn) -> tuple:
         with llm.collect_call_ids() as call_ids:
-            output, facts = run_tool(Asking(conn, asking.moments, asking.window), name, arguments)
+            output, facts = run_tool(Asking(conn, asking.recordings, asking.window), name, arguments)
 
         return output, facts, call_ids
 
@@ -185,11 +185,11 @@ def answer_events(
     history: list[tuple[str, str]] = (),
     use_nearby: bool = True,
     frame: dict | None = None,
-    moments: list[str] | None = None,
+    recordings: list[str] | None = None,
 ):
     """Answer a question, yielding each step and piece of the answer as it comes, then the result."""
     llm.require_price(model)
-    run = Run(Asking(conn, moments), question, model)
+    run = Run(Asking(conn, recordings), question, model)
     tools = [tool for tool in TOOLS if use_nearby or tool.name != "nearby"]
 
     if frame:
@@ -200,7 +200,7 @@ def answer_events(
 
     request = {
         "model": model,
-        "instructions": instructions(conn, tool_notes(tools), moments),
+        "instructions": instructions(conn, tool_notes(tools), recordings),
         "input": model_input(list(history), asked),
         "tools": [tool.schema() for tool in tools],
         "previous_response_id": None,
@@ -231,9 +231,9 @@ def ask_agent(
     history: list[tuple[str, str]] = (),
     use_nearby: bool = True,
     frame: dict | None = None,
-    moments: list[str] | None = None,
+    recordings: list[str] | None = None,
 ) -> dict:
     """Answer a question with the tools and return the result."""
-    events = answer_events(conn, question, model, history, use_nearby, frame, moments)
+    events = answer_events(conn, question, model, history, use_nearby, frame, recordings)
 
     return next(payload for kind, payload in events if kind == "result")

@@ -1,6 +1,6 @@
-"""Find faces in a moment's frames and group them into people.
+"""Find faces in a recording's frames and group them into people.
 
-uv run python -m server.ingest.faces <moment id>
+uv run python -m server.ingest.faces <recording id>
 """
 
 import argparse
@@ -134,13 +134,13 @@ def pgvector_text(embedding: np.ndarray) -> str:
     return "[" + ",".join(f"{value:.6f}" for value in embedding) + "]"
 
 
-def find_faces(conn, moment_id: str) -> dict[str, int]:
-    """Replace the moment's faces and assign each one to a person, creating people as needed."""
+def find_faces(conn, recording_id: str) -> dict[str, int]:
+    """Replace the recording's faces and assign each one to a person, creating people as needed."""
     detector, recognizer = load_models()
-    storage.fetch_folder(DATA_DIR / "moments" / moment_id)
-    frames = db.frame_images(conn, moment_id)
+    storage.fetch_folder(DATA_DIR / "moments" / recording_id)
+    frames = db.frame_images(conn, recording_id)
 
-    db.clear_faces(conn, moment_id)
+    db.clear_faces(conn, recording_id)
     person_sums = db.person_embedding_sums(conn)
     counts = {"frames": len(frames), "faces": 0, "new_people": 0, "skipped": 0}
 
@@ -175,12 +175,12 @@ def find_faces(conn, moment_id: str) -> dict[str, int]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Find and group the faces in a moment.")
-    parser.add_argument("moment_id")
+    parser = argparse.ArgumentParser(description="Find and group the faces in a recording.")
+    parser.add_argument("recording_id")
     args = parser.parse_args()
 
     with db.connect() as conn:
-        counts = find_faces(conn, args.moment_id)
+        counts = find_faces(conn, args.recording_id)
 
     print(
         f"Found {counts['faces']} faces in {counts['frames']} frames; {counts['new_people']} new people;"

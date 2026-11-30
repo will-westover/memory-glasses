@@ -13,7 +13,7 @@ SEARCH_RESULTS = 12
 
 TIMELINE_CHARACTERS = 12_000
 
-OVERVIEW_KINDS = ("day", "recording", "activity", "summary")
+OVERVIEW_KINDS = ("day", "recording", "activity", "scene")
 
 ISO_TIME = "ISO 8601, e.g. 2026-11-11T19:54:00"
 
@@ -27,12 +27,12 @@ class Asking:
     """What every tool call in one answer shares."""
 
     conn: object
-    moments: list[str] | None = None
+    recordings: list[str] | None = None
     window: tuple = (None, None)
 
     def only_asked(self, facts: list[dict]) -> list[dict]:
         """Keep the facts from the recordings this answer is limited to, if it is limited."""
-        return facts if self.moments is None else [fact for fact in facts if fact["moment_id"] in self.moments]
+        return facts if self.recordings is None else [fact for fact in facts if fact["recording_id"] in self.recordings]
 
 
 @dataclass
@@ -65,9 +65,9 @@ def fits(facts: list[dict]) -> bool:
 
 
 def fit_timeline(facts: list[dict], fits: Callable[[list[dict]], bool] = fits) -> list[dict]:
-    """Return every fact but scene summaries if they fit; otherwise only the broadest overviews that fit: days,
-    recordings, activities and scene summaries, then fewer of those kinds, then as many days as fit."""
-    detail = [fact for fact in facts if fact["kind"] != "summary"]
+    """Return every fact but scenes if they fit; otherwise only the broadest overviews that fit: days,
+    recordings, activities and scenes, then fewer of those kinds, then as many days as fit."""
+    detail = [fact for fact in facts if fact["kind"] != "scene"]
 
     if fits(detail):
         return detail
@@ -89,7 +89,7 @@ def fit_timeline(facts: list[dict], fits: Callable[[list[dict]], bool] = fits) -
 def search(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
     start, end = times(arguments)
     window = (start, end) if start and end else asking.window
-    facts = search_within(asking.conn, arguments["query"], SEARCH_RESULTS, window, asking.moments)
+    facts = search_within(asking.conn, arguments["query"], SEARCH_RESULTS, window, asking.recordings)
 
     return fact_lines(facts), facts
 
@@ -100,15 +100,15 @@ def timeline(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
     if not start or not end:
         return BAD_TIMES, []
 
-    every = db.timeline(asking.conn, start, end, asking.moments)
+    every = db.timeline(asking.conn, start, end, asking.recordings)
     facts = fit_timeline(every)
-    thinned = len(facts) < len([fact for fact in every if fact["kind"] != "summary"])
+    thinned = len(facts) < len([fact for fact in every if fact["kind"] != "scene"])
 
     return (f"{SUMMARISED}\n" if thinned else "") + fact_lines(facts), facts
 
 
 def now_line(seen: dict | None) -> str:
-    """Say where a thing or person was last seen, as the first line of the entity tool's answer."""
+    """Say where a thing or person was last seen, as the first line of the thing tool's answer."""
     if seen is None:
         return ""
 
@@ -120,13 +120,13 @@ def now_line(seen: dict | None) -> str:
     return f"Last seen {seen['at'].astimezone():%a %d %b %Y %H:%M}: {where or 'place unknown'}{near}{details}.\n"
 
 
-def entity(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
-    facts = asking.only_asked(db.entity_facts(asking.conn, arguments["fact_id"]))
+def thing(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
+    facts = asking.only_asked(db.thing_facts(asking.conn, arguments["fact_id"]))
 
-    seen = db.last_seen(asking.conn, arguments["fact_id"], asking.moments)
+    seen = db.last_seen(asking.conn, arguments["fact_id"], asking.recordings)
 
     if seen:
-        close = db.close_things(asking.conn, seen["entity_id"], NEIGHBOUR_METRES, False)
+        close = db.close_things(asking.conn, seen["thing_id"], NEIGHBOUR_METRES, False)
         seen["near"] = [f"{other['name']} ({other['metres']:.1f} m)" for other in close if other["metres"] > 0][:3]
 
     return now_line(seen) + fact_lines(facts), facts
@@ -134,9 +134,9 @@ def entity(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
 
 def nearby(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
     metres = arguments.get("metres") or NEIGHBOUR_METRES
-    thing = db.fact_entity(asking.conn, arguments["fact_id"])
+    thing = db.fact_thing(asking.conn, arguments["fact_id"])
     close = [other["id"] for other in db.close_things(asking.conn, thing, metres, False)] if thing else []
-    by_spot = db.thing_facts(asking.conn, close) if close else []
+    by_spot = db.latest_thing_facts(asking.conn, close) if close else []
     by_camera = db.nearby_facts(asking.conn, arguments["fact_id"], metres)
     seen = {fact["id"] for fact in by_spot}
     facts = asking.only_asked(by_spot + [fact for fact in by_camera if fact["id"] not in seen])
@@ -150,7 +150,7 @@ def coverage(asking: Asking, arguments: dict) -> tuple[str, list[dict]]:
     if not start or not end:
         return BAD_TIMES, []
 
-    return coverage_text(db.coverage(asking.conn, start, end, asking.moments), start, end), []
+    return coverage_text(db.coverage(asking.conn, start, end, asking.recordings), start, end), []
 
 
 def search_step(arguments: dict) -> str:
@@ -179,19 +179,19 @@ TOOLS = [
     Tool(
         "timeline",
         "List what happened between two times, in order. Use it for a stretch of time, or for what came before or "
-        "after something. A long stretch comes back as summaries.",
+        "after something. A long stretch comes back as scenes.",
         {"start": START, "end": END},
         lambda arguments: f"Looking at what happened {between(arguments)}",
         timeline,
     ),
     Tool(
-        "entity",
+        "thing",
         "Say where the thing or person an object or person fact is about was last seen, then list every time it was "
         "seen and what changed about it, oldest first, across all recordings. Use it for where something is now, when "
         "it was last seen, whether it was there another time, or what changed.",
         {"fact_id": ("integer", "The number of an object or person fact")},
         lambda arguments: "Looking at every time one thing was seen",
-        entity,
+        thing,
     ),
     Tool(
         "coverage",

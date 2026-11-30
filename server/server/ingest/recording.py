@@ -1,4 +1,4 @@
-"""Turn a recorded video into a moment folder of kept frames, audio and a page to check them."""
+"""Turn a recorded video into a recording folder of kept frames, audio and a page to check them."""
 
 import argparse
 import json
@@ -31,7 +31,7 @@ MAX_FRAMES_PER_MINUTE = 60
 
 
 class IngestError(Exception):
-    """The recording could not be turned into a moment."""
+    """The video could not be turned into a recording."""
 
 
 def run_command(command: list[str], cwd: Path | None = None) -> bytes:
@@ -223,11 +223,11 @@ def keep_video(video: Path, folder: Path) -> str:
     return "video.mp4"
 
 
-def build_moment(
+def build_recording(
     video: Path,
     info: dict,
     build_dir: Path,
-    moment_id: str,
+    recording_id: str,
     frames_per_minute: float,
     max_distance: int,
     max_blur: float,
@@ -235,7 +235,7 @@ def build_moment(
     reusable_frames: list[dict],
     source: str,
 ) -> None:
-    """Fill a folder with the moment's video, kept frames, audio, extra files, manifest and page."""
+    """Fill a folder with the recording's video, kept frames, audio, extra files, manifest and page."""
     started = start_time(info, video)
     lat_lon = location(info)
     frames_dir = build_dir / "frames"
@@ -266,7 +266,7 @@ def build_moment(
         keep_file(extra, build_dir / name)
 
     manifest = {
-        "id": moment_id,
+        "id": recording_id,
         "source": source,
         "video": video.name,
         "video_file": video_file,
@@ -380,17 +380,17 @@ def keep_frames(frames_dir: Path, picks: list[dict], candidates: list[Path], sta
     return frames
 
 
-def frames_to_reuse(moment_dir: Path) -> list[dict]:
-    """Return a moment's current frames with their file paths, to reusable_frames when it's rebuilt at another rate."""
-    manifest = moment_dir / "manifest.json"
+def frames_to_reuse(recording_dir: Path) -> list[dict]:
+    """Return a recording's current frames with their file paths, to reusable_frames when it's rebuilt at another rate."""
+    manifest = recording_dir / "manifest.json"
 
     if not manifest.is_file():
         return []
 
     return [
-        {**frame, "path": moment_dir / frame["file"]}
+        {**frame, "path": recording_dir / frame["file"]}
         for frame in json.loads(manifest.read_text())["frames"]
-        if (moment_dir / frame["file"]).is_file()
+        if (recording_dir / frame["file"]).is_file()
     ]
 
 
@@ -405,7 +405,7 @@ def ingest(
     reuse_frames: bool = False,
     source: str | None = None,
 ) -> Path:
-    """Turn a video into a moment folder and return the folder's path. extras are files kept alongside it."""
+    """Turn a video into a recording folder and return the folder's path. extras are files kept alongside it."""
     if not video.is_file():
         raise IngestError(f"no such file: {video}")
 
@@ -413,29 +413,29 @@ def ingest(
         raise IngestError(f"frames per minute must be between 0 and {MAX_FRAMES_PER_MINUTE}")
 
     info = video_info(video)
-    moment_id = start_time(info, video).strftime("%Y-%m-%dT%H-%M-%S")
-    moment_dir = data_dir / "moments" / moment_id
-    build_dir = data_dir / "moments" / f"{moment_id}.building"
+    recording_id = start_time(info, video).strftime("%Y-%m-%dT%H-%M-%S")
+    recording_dir = data_dir / "moments" / recording_id
+    build_dir = data_dir / "moments" / f"{recording_id}.building"
 
-    storage.fetch_folder(moment_dir)
+    storage.fetch_folder(recording_dir)
 
-    if moment_dir.exists() and not replace:
-        raise IngestError(f"{moment_dir} already exists. Pass --replace to build it again.")
+    if recording_dir.exists() and not replace:
+        raise IngestError(f"{recording_dir} already exists. Pass --replace to build it again.")
 
     shutil.rmtree(build_dir, ignore_errors=True)
-    reusable_frames = frames_to_reuse(moment_dir) if reuse_frames else []
+    reusable_frames = frames_to_reuse(recording_dir) if reuse_frames else []
     source = (
-        source or json.loads((moment_dir / "manifest.json").read_text()).get("source", "video")
-        if (moment_dir / "manifest.json").is_file()
+        source or json.loads((recording_dir / "manifest.json").read_text()).get("source", "video")
+        if (recording_dir / "manifest.json").is_file()
         else source or "video"
     )
 
     try:
-        build_moment(
+        build_recording(
             video,
             info,
             build_dir,
-            moment_id,
+            recording_id,
             frames_per_minute,
             max_distance,
             max_blur,
@@ -447,28 +447,28 @@ def ingest(
         shutil.rmtree(build_dir, ignore_errors=True)
         raise
 
-    shutil.rmtree(moment_dir, ignore_errors=True)
-    build_dir.rename(moment_dir)
-    copy_kept_files(video, moment_dir, extras or {})
-    storage.mirror(moment_dir)
+    shutil.rmtree(recording_dir, ignore_errors=True)
+    build_dir.rename(recording_dir)
+    copy_kept_files(video, recording_dir, extras or {})
+    storage.mirror(recording_dir)
 
-    return moment_dir
+    return recording_dir
 
 
-def copy_kept_files(video: Path, moment_dir: Path, extras: dict[str, Path]) -> None:
+def copy_kept_files(video: Path, recording_dir: Path, extras: dict[str, Path]) -> None:
     """Copy the original video and extra files inside R2 when it already holds them, instead of sending them again."""
-    manifest = json.loads((moment_dir / "manifest.json").read_text())
+    manifest = json.loads((recording_dir / "manifest.json").read_text())
     sources = dict(extras)
 
     if manifest.get("video_file") and video.suffix.lower() in PLAYABLE:
         sources[manifest["video_file"]] = video
 
     for name, source in sources.items():
-        storage.copy(source, moment_dir / name)
+        storage.copy(source, recording_dir / name)
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Turn a recorded video into a moment folder.")
+    parser = argparse.ArgumentParser(description="Turn a recorded video into a recording folder.")
     parser.add_argument("video", type=Path)
     parser.add_argument(
         "--frames-per-minute",
@@ -487,13 +487,13 @@ def parse_arguments() -> argparse.Namespace:
         default=DEFAULT_MAX_BLUR,
         help="a slot is dropped when its sharpest frame scores above this; raise it to keep more",
     )
-    parser.add_argument("--replace", action="store_true", help="rebuild the moment if it already exists")
+    parser.add_argument("--replace", action="store_true", help="rebuild the recording if it already exists")
 
     return parser.parse_args()
 
 
-def print_report(moment_dir: Path) -> None:
-    manifest = json.loads((moment_dir / "manifest.json").read_text())
+def print_report(recording_dir: Path) -> None:
+    manifest = json.loads((recording_dir / "manifest.json").read_text())
 
     print(
         f"Kept {manifest['frames_kept']} of {manifest['frames_sampled']} frames"
@@ -502,10 +502,10 @@ def print_report(moment_dir: Path) -> None:
     print(f"Sound: {'audio.wav' if manifest['audio'] else 'none'}")
 
 
-def save_to_database(moment_dir: Path) -> None:
+def save_to_database(recording_dir: Path) -> None:
     try:
         with db.connect() as conn:
-            saved = db.save_moment(conn, moment_dir)
+            saved = db.save_recording(conn, recording_dir)
 
         print(f"Saved to the database. {saved['captions_kept']} captions kept, {saved['captions_lost']} lost.")
 
@@ -528,7 +528,7 @@ def main() -> int:
     args = parse_arguments()
 
     try:
-        moment_dir = ingest(
+        recording_dir = ingest(
             args.video,
             frames_per_minute=saved_frames_per_minute() if args.frames_per_minute is None else args.frames_per_minute,
             max_distance=args.max_distance,
@@ -539,8 +539,8 @@ def main() -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
-    print_report(moment_dir)
-    save_to_database(moment_dir)
+    print_report(recording_dir)
+    save_to_database(recording_dir)
 
     return 0
 

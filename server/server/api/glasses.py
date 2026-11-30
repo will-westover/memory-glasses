@@ -1,4 +1,4 @@
-"""The glasses: photos arriving, recordings ending, firmware and status."""
+"""The glasses: photos arriving, glasses uploads ending, firmware and status."""
 
 import json
 import pathlib
@@ -13,7 +13,7 @@ from server.ingest import glasses
 from server.jobs import jobs
 from server.shared import storage
 from server.shared.config import DATA_DIR
-from server.api.shared import RECORDING_ID_PATTERN, connection, current_settings
+from server.api.shared import UPLOAD_ID_PATTERN, connection, current_settings
 
 router = APIRouter()
 
@@ -29,7 +29,7 @@ async def glasses_frame(
     conn: psycopg.Connection = Depends(connection),
 ) -> dict:
     """Take one frame from the glasses, sent here or put in R2 first, and reply with the settings and the next link."""
-    if not RECORDING_ID_PATTERN.match(x_recording):
+    if not UPLOAD_ID_PATTERN.match(x_recording):
         raise HTTPException(422, "X-Recording must be letters, digits and dashes")
 
     if x_uploaded is not None:
@@ -48,9 +48,9 @@ async def glasses_frame(
 
         path = glasses.save_frame(conn, x_recording, jpeg, taken=x_taken)
 
-    if db.end_older_recordings(conn, x_recording):
+    if db.end_older_glasses_uploads(conn, x_recording):
         conn.commit()
-        jobs.process_ended_recordings()
+        jobs.process_ended_glasses_uploads()
 
     return {
         "recording": x_recording,
@@ -76,15 +76,15 @@ def latest_firmware() -> dict | None:
 
 
 @router.post("/glasses/recordings/{recording}/end")
-def end_recording(recording: str, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Say a glasses recording is over, which starts processing it."""
-    if not RECORDING_ID_PATTERN.match(recording):
+def end_glasses_upload(recording: str, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Say a glasses upload is over, which starts processing it."""
+    if not UPLOAD_ID_PATTERN.match(recording):
         raise HTTPException(422, "the recording id must be letters, digits and dashes")
 
-    ended = db.end_recording(conn, recording)
+    ended = db.end_glasses_upload(conn, recording)
     conn.commit()
 
-    return {"ended": ended, "started": jobs.process_ended_recordings() if ended else []}
+    return {"ended": ended, "started": jobs.process_ended_glasses_uploads() if ended else []}
 
 
 @router.get("/glasses/firmware")
@@ -114,7 +114,7 @@ class PhoneTrail(BaseModel):
 
 @router.post("/locations")
 def phone_locations(body: PhoneTrail, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Keep where the phone was while the glasses were connected, so glasses recordings know where they were."""
+    """Keep where the phone was while the glasses were connected, so glasses uploads know where they were."""
     db.save_phone_locations(conn, [(point.at, point.lat, point.lon, point.accuracy_m) for point in body.points])
     conn.commit()
 
@@ -123,8 +123,8 @@ def phone_locations(body: PhoneTrail, conn: psycopg.Connection = Depends(connect
 
 @router.get("/glasses/status")
 def glasses_status(conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Say whether the glasses are sending, how many photos the current recording has, and what is processing."""
-    latest = db.latest_recording(conn)
+    """Say whether the glasses are sending, how many photos the current glasses upload has, and what is processing."""
+    latest = db.latest_glasses_upload(conn)
     rate = current_settings(conn).frames_per_minute
     expected_gap = 60 / rate if rate else None
 

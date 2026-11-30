@@ -10,19 +10,23 @@ from server.shared.config import SUMMARY_MODEL
 
 ACTIVITY_INSTRUCTIONS = """\
 You are given one recording from someone's camera glasses: its scenes in order, each with its times, a title, what
-happened and who was there, and what was said, as numbered passages with times. "Me" is the wearer.
+happened and who was there. "Me" is the wearer.
 
-Group the scenes into activities: what the person was doing, the way they would describe their own day ("dinner
-with Friend 1 and Friend 2", "working on the camera glasses"). An activity can be one scene or many; a new one starts
-where what the person was doing changes, not where the view changes. Every scene belongs to exactly one activity.
+Group the scenes into activities: what the person was doing, the way they would describe their own day. An activity
+can be one scene or many; a new one starts where what the person was doing changes, not where the view changes.
+Every scene belongs to exactly one activity. Use only what is given."""
 
-Also group the passages into conversations: the passages that belong to one exchange, what it was about, and who
-spoke. Use only what is given."""
+CONVERSATION_INSTRUCTIONS = """\
+You are given what was said in one recording from someone's camera glasses, as numbered passages with times. "Me" is
+the wearer.
+
+Group the passages into conversations: which passages belong to one exchange, what it was about, and who spoke. Use
+only what is given. If nothing was said, return no conversations."""
 
 DAY_INSTRUCTIONS = """\
 You are given everything someone's camera glasses recorded on one day, as activities in order with their times.
-Write a title of a few words for the day and two to four sentences on what the day consisted of, in order, saying
-when each part happened. Mention only what is given; parts of the day that were not recorded are simply absent."""
+Write a short title for the day and a few sentences on what the day consisted of, in order, saying when each part
+happened. Mention only what is given; parts of the day that were not recorded are simply absent."""
 
 
 class Activity(BaseModel):
@@ -36,14 +40,17 @@ class Conversation(BaseModel):
     summary: str = Field(description="One or two sentences on what was talked about and who spoke")
 
 
-class Grouping(BaseModel):
+class Activities(BaseModel):
     activities: list[Activity]
+
+
+class Conversations(BaseModel):
     conversations: list[Conversation] = Field(description="Empty if nothing was said")
 
 
 class Day(BaseModel):
     title: str = Field(description="A few words naming the day")
-    summary: str = Field(description="Two to four sentences on what the day consisted of, in order")
+    summary: str = Field(description="What the day consisted of, in order")
 
 
 def scene_lines(scenes: list[dict]) -> str:
@@ -73,29 +80,29 @@ def ask(instructions: str, text: str, answer_type, step: str, conn):
     return response.output_parsed
 
 
-def activity_facts(moment_start, scenes: list[dict], grouping: Grouping, conn, moment_id: str) -> list[dict]:
+def activity_facts(recording_start, scenes: list[dict], activities: list[Activity], conn, recording_id: str) -> list[dict]:
     """Store each activity and return a fact for it, covering its scenes' frames."""
     facts = []
-    db.forget_activities(conn, moment_id)
+    db.forget_activities(conn, recording_id)
 
-    for activity in grouping.activities:
+    for activity in activities:
         members = [scenes[number - 1] for number in sorted(set(activity.scenes)) if 0 < number <= len(scenes)]
 
         if not members:
             continue
 
         start, end = members[0]["start"], max(scene["end"] for scene in members)
-        episode_id = db.save_activity(
-            conn, moment_id, start, end, activity.title, activity.summary, [m["id"] for m in members]
+        event_id = db.save_activity(
+            conn, recording_id, start, end, activity.title, activity.summary, [m["id"] for m in members]
         )
         facts.append(
             {
                 "at": start,
-                "offset_seconds": (start - moment_start).total_seconds(),
-                "end_offset_seconds": (end - moment_start).total_seconds(),
+                "offset_seconds": (start - recording_start).total_seconds(),
+                "end_offset_seconds": (end - recording_start).total_seconds(),
                 "text": f"{activity.title}: {activity.summary}",
                 "title": activity.title,
-                "episode_id": episode_id,
+                "event_id": event_id,
                 "frame_ids": sorted({frame for scene in members for frame in scene["frames"]}),
             }
         )
@@ -103,11 +110,11 @@ def activity_facts(moment_start, scenes: list[dict], grouping: Grouping, conn, m
     return facts
 
 
-def conversation_facts(passages: list[list[dict]], grouping: Grouping) -> list[dict]:
+def conversation_facts(passages: list[list[dict]], conversations: list[Conversation]) -> list[dict]:
     """Return a fact for each conversation, covering all of its passages."""
     facts = []
 
-    for conversation in grouping.conversations:
+    for conversation in conversations:
         members = [passages[number - 1] for number in sorted(set(conversation.passages)) if 0 < number <= len(passages)]
 
         if members:
@@ -123,30 +130,40 @@ def conversation_facts(passages: list[list[dict]], grouping: Grouping) -> list[d
     return facts
 
 
-def write_activities(conn, moment_id: str, passages: list[list[dict]]) -> dict[str, int]:
+def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> dict[str, int]:
     """Group a recording's scenes into activities and its speech into conversations, store them, and update its day."""
-    scenes = db.moment_scenes(conn, moment_id)
+    scenes = db.recording_scenes(conn, recording_id)
 
     if not scenes:
         return {}
 
-    moment_start = db.moment_start_and_location(conn, moment_id)[0]
-    text = f"Scenes:\n{scene_lines(scenes)}\n\nSaid:\n{passage_lines(passages) or 'Nothing.'}"
-    grouping = ask(ACTIVITY_INSTRUCTIONS, text, Grouping, "activities", conn)
+    recording_start = db.recording_start_and_location(conn, recording_id)[0]
+    grouped = ask(ACTIVITY_INSTRUCTIONS, f"Scenes:\n{scene_lines(scenes)}", Activities, "activities", conn)
+    talked = (
+        ask(
+            CONVERSATION_INSTRUCTIONS,
+            f"Said:\n{passage_lines(passages)}",
+            Conversations,
+            "conversations",
+            conn,
+        )
+        if passages
+        else Conversations(conversations=[])
+    )
 
-    if grouping is None:
+    if grouped is None:
         return {}
 
-    activities = activity_facts(moment_start, scenes, grouping, conn, moment_id)
-    conversations = conversation_facts(passages, grouping)
+    activities = activity_facts(recording_start, scenes, grouped.activities, conn, recording_id)
+    conversations = conversation_facts(passages, talked.conversations if talked else [])
     texts = [fact["text"] for fact in activities + conversations]
     vectors = llm.embed(conn, texts, "embed") if texts else []
 
-    db.add_facts(conn, moment_id, "activity", activities, vectors[: len(activities)])
-    db.add_facts(conn, moment_id, "conversation", conversations, vectors[len(activities) :])
+    db.add_facts(conn, recording_id, "activity", activities, vectors[: len(activities)])
+    db.add_facts(conn, recording_id, "conversation", conversations, vectors[len(activities) :])
     conn.commit()
 
-    write_day(conn, moment_start.astimezone().date())
+    write_day(conn, recording_start.astimezone().date())
 
     return {"activity": len(activities), "conversation": len(conversations)}
 
@@ -169,7 +186,7 @@ def write_day(conn, day) -> None:
         return
 
     first, last = activities[0], activities[-1]
-    episode_id = db.save_day(conn, day, first["start"], last["end"], written.title, written.summary)
+    event_id = db.save_day(conn, day, first["start"], last["end"], written.title, written.summary)
     text = f"{day:%A %d %B}: {written.title}. {written.summary}"
     fact = {
         "kind": "day",
@@ -178,9 +195,9 @@ def write_day(conn, day) -> None:
         "end_offset_seconds": (last["end"] - first["start"]).total_seconds(),
         "text": text,
         "title": written.title,
-        "episode_id": episode_id,
+        "event_id": event_id,
     }
 
-    db.forget_day_facts(conn, list({item["moment_id"] for item in activities}))
-    db.add_facts(conn, last["moment_id"], "day", [fact], llm.embed(conn, [text], "embed"))
+    db.forget_day_facts(conn, list({item["recording_id"] for item in activities}))
+    db.add_facts(conn, last["recording_id"], "day", [fact], llm.embed(conn, [text], "embed"))
     conn.commit()

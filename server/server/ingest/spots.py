@@ -70,11 +70,11 @@ def spot(camera: list[float], box: list[float], triangles: np.ndarray) -> list[f
     return (origin + distance * direction).round(3).tolist() if distance is not None else None
 
 
-def place_things(conn, moment_id: str) -> int:
+def place_things(conn, recording_id: str) -> int:
     """Give each boxed sighting in a phone recording with a lidar mesh its spot, and each thing the middle of its
     spots. Return how many sightings were placed."""
-    sightings = db.boxed_sightings_with_camera(conn, moment_id)
-    mesh = storage.local_copy(MOMENTS_DIR / moment_id / "mesh.obj") if sightings else None
+    sightings = db.boxed_sightings_with_camera(conn, recording_id)
+    mesh = storage.local_copy(MOMENTS_DIR / recording_id / "mesh.obj") if sightings else None
 
     if mesh is None:
         return 0
@@ -90,14 +90,14 @@ def place_things(conn, moment_id: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Place a phone recording's things on its lidar mesh and show how tightly "
                                      "each thing's spots agree, which shows whether the photos are read the right way round.")
-    parser.add_argument("moment_id")
+    parser.add_argument("recording_id")
     args = parser.parse_args()
 
     with db.connect() as conn:
-        print(f"{place_things(conn, args.moment_id)} sightings placed")
+        print(f"{place_things(conn, args.recording_id)} sightings placed")
         conn.commit()
 
-        for name, spread, count in db.spot_spread(conn, args.moment_id):
+        for name, spread, count in db.spot_spread(conn, args.recording_id):
             print(f"  {name:<40} {count:>3} sightings, within {spread:.2f} m of their middle")
 
     return 0

@@ -1,4 +1,4 @@
-"""Link things seen in a moment to the same things seen at the same place before, by comparing their photos. Only things
+"""Link things seen in a recording to the same things seen at the same place before, by comparing their photos. Only things
 that could be recognised again are compared."""
 
 import base64
@@ -19,29 +19,15 @@ LINK_MODEL = CAPTION_MODEL
 INSTRUCTIONS = """\
 You compare photos of things seen by someone's camera glasses on different days. The first image is a thing just
 seen; each later image is a candidate seen before. Decide whether the first is the very same object as one of the
-candidates (the same mug, the same plant), not just the same kind of thing.
-
-They are different, and you must say none, when:
-- they are different kinds of object, even if similar or used together (a chair and a stool, a jacket and a shirt,
-  a counter and a table, a cup and its saucer);
-- one is part of the other, sits on or in it, or holds it (a book and its shelf, a lampshade and the lamp, a magnet
-  and the door it is on, a candle and its holder);
-- the object itself differs in colour, shape, pattern, wear, writing or size (differences from light, angle,
-  distance, blur or what is hidden from view do not count);
-- a crop is too small, blurred or cut off to compare, or the match rests on the setting rather than the object;
-- more than one candidate could be it.
-
-Name the kind of object in each image first. When they are the same kind and nothing about the object itself
-differs, and it was seen at the same place, it is very likely the same one: say so. A wrong match is worse than a
-missed one."""
+candidates, not merely the same kind. Name the kind in each image first. Ignore differences from light, angle,
+distance, blur or what is hidden. If more than one candidate could be it, or the crops are too poor to tell, say
+none. A wrong match is worse than a missed one."""
 
 
 DISTINCT_INSTRUCTIONS = """\
-Below are things someone's camera glasses saw, each with a number, a name and details. Say which are a particular
-object that could be found again in a later photo: furniture, appliances, fixtures, plants, pictures, devices,
-clothes, containers and the like, even plain ones (a desk, a TV stand, blinds, a sofa). Leave out what is not one
-object or is too vague to find again: bare surfaces and materials (a wall, a floor, a wooden panel, a patch of
-fabric), parts of something, light, shadows, and shapes described only by colour or outline."""
+Below are things someone's camera glasses saw, each with a number, a name and details. Say which could be recognised
+again as the same particular object in a later photo. Leave out anything that is not a lasting object, or is too
+vague to find again (bare surfaces, materials, parts, light, shadows, shapes named only by colour or outline)."""
 
 
 class Distinct(BaseModel):
@@ -68,10 +54,9 @@ def distinct_things(conn, things: list[dict]) -> list[dict]:
 
 
 SPOT_INSTRUCTIONS = """\
-Each new thing below was seen by someone's camera glasses within a short distance of the earlier things listed under
-it, measured in the same room map. Say which earlier thing, if any, is the same kind of object (a mug and a mug, not
-a mug and a plate; not a thing and a part of it or what it sits on) with nothing in the details that conflicts. If
-none is, or more than one could be, say none."""
+Each new thing below was seen within a short distance of the earlier things listed under it, in the same room map.
+Say which earlier thing, if any, is the same kind of object with nothing in the details that conflicts. If none is,
+or more than one could be, say none."""
 
 
 class SpotPick(BaseModel):
@@ -205,10 +190,10 @@ def compare(thing: dict, candidates: list[dict]):
     return response.output_parsed, response.usage, [candidate for candidate, _ in shown]
 
 
-def link_moment(conn, moment_id: str) -> dict[str, int]:
-    """Link each thing first seen in a moment to the same thing seen at the same place in other moments."""
-    place = db.moment_place(conn, moment_id)
-    things = db.moment_things(conn, moment_id)
+def link_recording(conn, recording_id: str) -> dict[str, int]:
+    """Link each thing first seen in a recording to the same thing seen at the same place in other recordings."""
+    place = db.recording_place(conn, recording_id)
+    things = db.recording_things(conn, recording_id)
 
     if not things:
         return {"things": 0, "compared": 0, "linked": 0}
@@ -221,7 +206,11 @@ def link_moment(conn, moment_id: str) -> dict[str, int]:
         (thing, candidates)
         for thing in particular
         if thing["id"] not in by_spot
-        and (candidates := db.link_candidates(conn, thing["id"], moment_id, place["id"] if place else None, CANDIDATES))
+        and (
+            candidates := db.link_candidates(
+                conn, thing["id"], recording_id, place["id"] if place else None, CANDIDATES
+            )
+        )
     ]
 
     with ThreadPoolExecutor(PARALLEL_CALLS) as pool:

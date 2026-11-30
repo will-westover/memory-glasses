@@ -1,4 +1,4 @@
-"""List, save or delete moments: python -m server.db list | save <moment folder> | delete <moment id>..."""
+"""List, save or delete recordings: python -m server.db list | save <recording folder> | delete <recording id>..."""
 
 import shutil
 import sys
@@ -9,37 +9,37 @@ import psycopg
 from server.shared import storage
 from server.shared.config import DATA_DIR, minutes_seconds
 from server.db.core import connect
-from server.db.moments import delete_moment, list_moments, save_moment
+from server.db.recordings import delete_recording, list_recordings, save_recording
 from server.db.places import drop_unused_rooms_and_places
 
 
-USAGE = "usage: python -m server.db list | save <moment folder> | delete <moment id>..."
+USAGE = "usage: python -m server.db list | save <recording folder> | delete <recording id>..."
 
 
-def print_moments(rows: list[tuple]) -> None:
-    print(f"{'moment':<21} {'source':<10} {'length':>7} {'frames':>7}  sound")
+def print_recordings(rows: list[tuple]) -> None:
+    print(f"{'recording':<21} {'source':<10} {'length':>7} {'frames':>7}  sound")
 
-    for moment_id, source, _started_at, duration, frames, has_sound, _lat, _lon, _title, _place in rows:
+    for recording_id, source, _started_at, duration, frames, has_sound, _lat, _lon, _title, _place in rows:
         print(
-            f"{moment_id:<21} {source:<10} {minutes_seconds(duration):>7} {frames:>7}  {'yes' if has_sound else 'no'}"
+            f"{recording_id:<21} {source:<10} {minutes_seconds(duration):>7} {frames:>7}  {'yes' if has_sound else 'no'}"
         )
 
     if not rows:
-        print("(no moments yet)")
+        print("(no recordings yet)")
 
 
-def delete_moments(conn: psycopg.Connection, moment_ids: list[str]) -> None:
-    """Delete moments from the database, then their files from R2 and this Mac."""
-    for moment_id in moment_ids:
-        recordings = delete_moment(conn, moment_id)
+def delete_recordings(conn: psycopg.Connection, recording_ids: list[str]) -> None:
+    """Delete recordings from the database, then their files from R2 and this Mac."""
+    for recording_id in recording_ids:
+        glasses_uploads = delete_recording(conn, recording_id)
         drop_unused_rooms_and_places(conn)
         conn.commit()
 
-        for folder in [DATA_DIR / "moments" / moment_id] + [DATA_DIR / "glasses" / name for name in recordings]:
+        for folder in [DATA_DIR / "moments" / recording_id] + [DATA_DIR / "glasses" / name for name in glasses_uploads]:
             storage.delete_folder(folder)
             shutil.rmtree(folder, ignore_errors=True)
 
-        print(f"Deleted {moment_id} and {len(recordings)} glasses recording(s).")
+        print(f"Deleted {recording_id} and {len(glasses_uploads)} glasses upload(s).")
 
 
 def main() -> int:
@@ -53,14 +53,14 @@ def main() -> int:
 
     with conn:
         if command == "save" and len(sys.argv) == 3:
-            saved = save_moment(conn, Path(sys.argv[2]))
+            saved = save_recording(conn, Path(sys.argv[2]))
             print(
                 f"Saved {saved['frames']} frames. {saved['captions_kept']} captions kept, {saved['captions_lost']} lost."
             )
         elif command == "delete" and len(sys.argv) > 2:
-            delete_moments(conn, sys.argv[2:])
+            delete_recordings(conn, sys.argv[2:])
         elif command == "list":
-            print_moments(list_moments(conn))
+            print_recordings(list_recordings(conn))
         else:
             print(USAGE, file=sys.stderr)
             return 1

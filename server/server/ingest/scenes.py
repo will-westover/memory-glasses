@@ -15,34 +15,35 @@ PASSAGE_WORDS = 60
 
 PASSAGE_GAP_SECONDS = 8.0
 
-STRETCH_MAX_SECONDS = 120.0
+SCENE_MAX_SECONDS = 120.0
 
-STRETCH_GAP_SECONDS = 30.0
+SCENE_GAP_SECONDS = 30.0
 
-STRETCH_SIMILARITY = 0.6
+SCENE_SIMILARITY = 0.6
 
 SCENE_PHOTOS = 6
 
-SUMMARY_INSTRUCTIONS = """\
-You are given one scene of what someone's camera glasses recorded: numbered photos with a description, the people
-recognised and the things listed in each, some of the photos themselves, what was said as numbered passages of
-transcript (speakers are labelled with letters), and the things already seen earlier in this recording, each with a
-label. "Me" is the wearer.
+NARRATIVE_INSTRUCTIONS = """\
+You are given one scene from someone's camera glasses: numbered photos with descriptions, people recognised, some of
+the photos themselves, and numbered transcript passages (speakers are letters). "Me" is the wearer.
 
-Write, using only what is given:
-- title: two to five words on what this scene was about, so someone scanning a list can tell scenes apart.
-- happened: two or three sentences on what took place, combining what was seen and said.
-- things: everything seen, each thing once. The same thing is often described in different words in different
-  photos ("edamame pod", "green bean pods", "bowl of edamame"); that is one thing, not several. Check the
-  descriptions against the photos you can see. Give each the most specific name the photos and the speech give,
-  where it was in the scene, the details that tell it apart (keep the colours, materials and writing), and the
-  numbers of the photos it is in, and which numbered objects in those photos' lists it is ("3.2" is photo 3, object
-  [2]). Say where it was in plain words, never by photo number. People recognised by name
-  are recorded already: do not list them as things, but do list what they wear or hold, saying whose (e.g. "worn by
-  Me"). Before listing a thing as new, check the things seen earlier in this recording; when it is one of them, give
-  its label in same_as. Mark things only seen on a screen or in a picture.
-- said: for each passage, its number and one or two plain sentences stating what was said and by which speaker.
-  Leave out filler words. Keep names, numbers and other specifics."""
+Using only what is given, write:
+- title: a few words so someone scanning a list can tell scenes apart
+- happened: a short account of what took place, combining what was seen and said
+- said: for each passage, its number and one or two plain sentences on what was said and by which speaker; leave out
+  filler; keep names, numbers and other specifics"""
+
+THINGS_INSTRUCTIONS = """\
+You are given one scene from someone's camera glasses: numbered photos with the things listed in each, some of the
+photos themselves, what was said, and things already seen earlier in this recording (each with a label). "Me" is the
+wearer.
+
+List everything seen, each thing once. The same object is often worded differently across photos; that is one thing.
+Check lists against the photos. For each: the most specific name the photos and speech give, where it was in plain
+words (never by photo number), details that tell it apart (colours, materials, writing), which photo numbers it is
+in, and which listed objects ("3.2" is photo 3, object [2]). People recognised by name are already recorded: do not
+list them, but do list what they wear or hold, saying whose. Before listing a thing as new, check earlier things in
+this recording; when it is one of them, put its label in same_as. Mark things only seen on a screen or in a picture."""
 
 
 class Said(BaseModel):
@@ -64,9 +65,19 @@ class Thing(BaseModel):
     on_screen: bool = Field(description="True if it was only seen on a screen or in a picture")
 
 
-class Stretch(BaseModel):
-    title: str = Field(description="Two to five words on what this stretch was about")
-    happened: str = Field(description="What took place, in two or three sentences")
+class SceneNarrative(BaseModel):
+    title: str = Field(description="A few words on what this scene was about")
+    happened: str = Field(description="What took place")
+    said: list[Said] = Field(description="One entry per passage; empty if nothing was said")
+
+
+class SceneThings(BaseModel):
+    things: list[Thing] = Field(description="Each thing seen, once")
+
+
+class Scene(BaseModel):
+    title: str = Field(description="A few words on what this scene was about")
+    happened: str = Field(description="What took place")
     things: list[Thing] = Field(description="Each thing seen, once")
     said: list[Said] = Field(description="One entry per passage; empty if nothing was said")
 
@@ -80,36 +91,36 @@ def cosine(a: np.ndarray, b: np.ndarray) -> float:
     return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
 
 
-def stretch_break(frames: list[dict], vectors: list, group: list[int], index: int) -> str | None:
-    """Return why a frame starts a new stretch instead of joining `group`, or None if it joins."""
+def scene_break(frames: list[dict], vectors: list, group: list[int], index: int) -> str | None:
+    """Return why a frame starts a new scene instead of joining `group`, or None if it joins."""
     frame, first, last = frames[index], frames[group[0]], frames[group[-1]]
 
     if frame.get("room") and first.get("room") and frame["room"] != first["room"]:
         return "room changed"
 
-    if frame["offset_seconds"] - last["offset_seconds"] > STRETCH_GAP_SECONDS:
+    if frame["offset_seconds"] - last["offset_seconds"] > SCENE_GAP_SECONDS:
         return "gap"
 
-    if frame["offset_seconds"] - first["offset_seconds"] >= STRETCH_MAX_SECONDS:
+    if frame["offset_seconds"] - first["offset_seconds"] >= SCENE_MAX_SECONDS:
         return "length"
 
     centre = np.mean([vectors[member] for member in group], axis=0)
 
-    if cosine(vectors[index], centre) < STRETCH_SIMILARITY:
+    if cosine(vectors[index], centre) < SCENE_SIMILARITY:
         return "looks different"
 
     return None
 
 
 def group_frames(frames: list[dict], vectors: list) -> list[tuple[list[int], str]]:
-    """Split frames in order into stretches; return each stretch's frame numbers and why it ended."""
+    """Split frames in order into scenes; return each scene's frame numbers and why it ended."""
     groups: list[tuple[list[int], str]] = []
 
     for index in range(len(frames)):
-        reason = stretch_break(frames, vectors, groups[-1][0], index) if groups else None
+        reason = scene_break(frames, vectors, groups[-1][0], index) if groups else None
 
         if reason == "looks different" and index + 1 < len(frames):
-            reason = reason if stretch_break(frames, vectors, groups[-1][0], index + 1) else None
+            reason = reason if scene_break(frames, vectors, groups[-1][0], index + 1) else None
 
         if groups and reason is None:
             groups[-1][0].append(index)
@@ -124,11 +135,11 @@ def group_frames(frames: list[dict], vectors: list) -> list[tuple[list[int], str
 
 
 def speech_groups(passages: list[list[dict]]) -> list[list[list[dict]]]:
-    """Split passages into stretches of at most STRETCH_MAX_SECONDS, for a moment with no photos."""
+    """Split passages into scenes of at most SCENE_MAX_SECONDS, for a recording with no photos."""
     groups: list[list[list[dict]]] = []
 
     for passage in passages:
-        if not groups or passage[0]["start"] - groups[-1][0][0]["start"] >= STRETCH_MAX_SECONDS:
+        if not groups or passage[0]["start"] - groups[-1][0][0]["start"] >= SCENE_MAX_SECONDS:
             groups.append([])
 
         groups[-1].append(passage)
@@ -136,8 +147,8 @@ def speech_groups(passages: list[list[dict]]) -> list[list[list[dict]]]:
     return groups
 
 
-def stretches(frames: list[dict], vectors: list, passages: list[list[dict]]) -> list[tuple[list, list]]:
-    """Return the moment's stretches as (frames, passages); each passage joins the stretch it starts in."""
+def group_scenes(frames: list[dict], vectors: list, passages: list[list[dict]]) -> list[tuple[list, list]]:
+    """Return the recording's scenes as (frames, passages); each passage joins the scene it starts in."""
     if not frames:
         return [([], group) for group in speech_groups(passages)]
 
@@ -211,14 +222,15 @@ def known_lines(known: list[dict]) -> str:
     return "\n".join(f"{item['label']}: {item['name']} ({item['details'] or 'no details'})" for item in known)
 
 
-def summarise_stretch(frames: list[dict], passages: list[list[dict]], known: list[dict] = ()):
-    """Ask the model for one scene's title, what happened, the things seen and what each passage said."""
+def scene_input(frames: list[dict], passages: list[list[dict]], known: list[dict] | None = None) -> list[dict]:
+    """Build the multimodal user message for one scene call."""
     seen = "\n".join(describe_photo(number, frame) for number, frame in enumerate(frames, start=1))
     heard = "\n".join(f"{number}. {spoken(passage)}" for number, passage in enumerate(passages, start=1))
-    text = (
-        f"Seen:\n{seen or 'Nothing.'}\n\nSaid:\n{heard or 'Nothing.'}"
-        f"\n\nSeen earlier in this recording:\n{known_lines(known) or 'Nothing yet.'}"
-    )
+    text = f"Seen:\n{seen or 'Nothing.'}\n\nSaid:\n{heard or 'Nothing.'}"
+
+    if known is not None:
+        text += f"\n\nSeen earlier in this recording:\n{known_lines(known) or 'Nothing yet.'}"
+
     content = [{"type": "input_text", "text": text}]
 
     for number in chosen_photos(frames):
@@ -231,19 +243,52 @@ def summarise_stretch(frames: list[dict], passages: list[list[dict]], known: lis
             }
         )
 
+    return content
+
+
+def ask_scene(instructions: str, content: list[dict], answer_type):
+    """Run one structured scene call and return the parsed answer and usage."""
     response = llm.client().responses.parse(
         model=SUMMARY_MODEL,
-        instructions=SUMMARY_INSTRUCTIONS,
+        instructions=instructions,
         input=[{"role": "user", "content": content}],
-        text_format=Stretch,
+        text_format=answer_type,
         reasoning={"effort": "medium"},
     )
 
     return response.output_parsed, response.usage
 
 
+def narrate_scene(frames: list[dict], passages: list[list[dict]]):
+    """Ask for one scene's title, what happened, and what each passage said."""
+    return ask_scene(NARRATIVE_INSTRUCTIONS, scene_input(frames, passages), SceneNarrative)
+
+
+def list_scene_things(frames: list[dict], passages: list[list[dict]], known: list[dict] = ()):
+    """Ask which things this scene saw, linking any that match earlier labels in this recording."""
+    return ask_scene(THINGS_INSTRUCTIONS, scene_input(frames, passages, known), SceneThings)
+
+
+def summarise_scene(frames: list[dict], passages: list[list[dict]], known: list[dict] = ()):
+    """Run the narrative and things calls for one scene; return a Scene and each call's (step, usage)."""
+    narrative, narrative_usage = narrate_scene(frames, passages)
+    things, things_usage = list_scene_things(frames, passages, known)
+
+    if narrative is None and things is None:
+        return None, [("scene-narrative", narrative_usage), ("scene-things", things_usage)]
+
+    described = Scene(
+        title=narrative.title if narrative else "Scene",
+        happened=narrative.happened if narrative else "",
+        said=narrative.said if narrative else [],
+        things=things.things if things else [],
+    )
+
+    return described, [("scene-narrative", narrative_usage), ("scene-things", things_usage)]
+
+
 def things_by_name(frames: list[dict]) -> list[Thing]:
-    """Return each object named in the frames once, for when the stretch call gave nothing back."""
+    """Return each object named in the frames once, for when the scene call gave nothing back."""
     found: dict[str, Thing] = {}
 
     for number, frame in enumerate(frames, start=1):

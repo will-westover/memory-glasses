@@ -23,7 +23,7 @@ to the phone over Bluetooth. Audio from the glasses comes next.
 
 ![System overview](images/system-overview.png)
 
-1. The **glasses** or the **iPhone app** record a **moment**: photos (frames), audio and, on the phone, where it was
+1. The **glasses** or the **iPhone app** make a **recording**: photos (frames), audio and, on the phone, where it was
    in the room.
 2. The **FastAPI server** (Python) runs the pipeline:
    - it keeps the frames that differ from each other;
@@ -37,9 +37,9 @@ to the phone over Bluetooth. Audio from the glasses comes next.
    - **nearby** finds what was seen near a spot in the same room.
 5. A **judge model** grades answers to a set of test questions. Every model call logs its tokens and cost.
 
-How one moment is processed:
+How one recording is processed:
 
-![Processing a moment](images/processing-a-moment.png)
+![Processing a recording](images/processing-a-moment.png)
 
 How a question is answered:
 
@@ -49,13 +49,13 @@ How a question is answered:
 
 ![Data model](images/data-model.png)
 
-- A **moment** is one recording. It has many **frames** and **audio segments**, and is split into **segments**:
-  stretches of time at one **place**, or on the move. **location** keeps GPS points over time.
+- A **recording** has many **frames** and **speech lines**, and is split into **visits**: stretches of time at
+  one **place**, or on the move. **location** keeps GPS points over time.
 - A **place** has a name, an optional GPS circle and an optional phone map, and holds **rooms**. Each frame is
   placed in a room. Fields only the phone fills (ARKit positions and maps) are orange.
-- Frames have **objects**, **text seen** and **faces**; each face belongs to a **person**.
+- Frames have **caption objects**, **caption texts** and **faces**; each face belongs to a **person**.
 - **Facts** come from frames or speech and carry the embeddings that search uses.
-- **Conversations** keep every **message** raw: the question, tool calls, tool results and the answer.
+- **Chats** keep every **chat message** raw: the question, tool calls, tool results and the answer.
 - **model_call** logs every model call and what made it; **job** tracks a recording while it processes.
 
 ## UX sketch
@@ -75,12 +75,12 @@ The iPhone app (SwiftUI) has four tabs:
 └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘
 ```
 
-Tapping a source opens its frame: the photo, nearby frames, what was said then, and the audio. A moment shows its
+Tapping a source opens its frame: the photo, nearby frames, what was said then, and the audio. A recording shows its
 video, its path through the room from above, and the lidar room in 3D.
 
 ## Daily goals through the end of class
 
-Parts 1–9 work: recording to moment, database, captions, speech, facts and search, agent, evals, API and the
+Parts 1–9 work: recording to frames, database, captions, speech, facts and search, agent, evals, API and the
 iPhone app. The glasses already send photos. What's left:
 
 | Day | Goal |

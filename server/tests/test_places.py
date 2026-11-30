@@ -19,7 +19,7 @@ def test_a_tie_keeps_the_frames_own_room():
     assert smooth(own, []) == {1: "kitchen", 2: "entry"}
 
 
-def test_other_moments_in_the_same_map_vote_too():
+def test_other_recordings_in_the_same_map_vote_too():
     own = [(1, 0.0, 0.0, "hallway")]
     others = [(0.3, 0.0, "living room"), (0.0, 0.4, "living room")]
 

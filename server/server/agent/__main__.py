@@ -17,7 +17,7 @@ def print_result(result: dict) -> None:
     for fact in result["sources"]:
         print(
             f"  [{fact['id']}] {fact['at'].astimezone():%a %d %b %H:%M:%S}, {minutes_seconds(fact['offset_seconds'])} into"
-            f" {fact['moment_id']}\n      {fact['text']}"
+            f" {fact['recording_id']}\n      {fact['text']}"
         )
 
         if fact["image_path"]:

@@ -22,13 +22,13 @@ def test_empty_lists_give_no_results():
 
 
 def test_one_scene_gives_one_fact_per_thing_and_two_of_each_other_kind():
-    def fact(fact_id, kind, scene, entity=None):
-        return {"id": fact_id, "kind": kind, "moment_id": "m", "episode_id": scene, "entity_id": entity}
+    def fact(fact_id, kind, scene, thing=None):
+        return {"id": fact_id, "kind": kind, "recording_id": "m", "event_id": scene, "thing_id": thing}
 
     facts = [
-        fact(1, "object", 10, entity=7),
-        fact(2, "object", 10, entity=7),
-        fact(3, "object", 11, entity=7),
+        fact(1, "object", 10, thing=7),
+        fact(2, "object", 10, thing=7),
+        fact(3, "object", 11, thing=7),
         fact(4, "frame", 10),
         fact(5, "frame", 10),
         fact(6, "frame", 10),

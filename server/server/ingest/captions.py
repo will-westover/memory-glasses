@@ -1,4 +1,4 @@
-"""Describe each kept frame of a moment with a model."""
+"""Describe each kept frame of a recording with a model."""
 
 import argparse
 import base64
@@ -18,22 +18,19 @@ IMAGE_WIDTH = 1080
 SPOKEN_WINDOW_SECONDS = 30
 
 INSTRUCTIONS = """\
-You are looking at one frame from a camera worn on someone's glasses, so the view is what the wearer sees.
-Describe it thoroughly and accurately. Your description is the only record of this moment, and it will be used
-later to answer any kind of question about what the wearer saw.
+You are looking at one frame from a camera worn on someone's glasses: what the wearer sees. Describe it thoroughly.
+This description is later used to answer any kind of question about what was seen.
 
-Objects: list every separate thing you can see, large or small, including things in the background. Name each
-one as specifically as you can tell from the picture: the kind of plant, food, animal or device, and the brand or
-model when it is readable. Skip walls, floors and built-in furniture. For each, say where it is in a short phrase of
-your own, give the details that would tell it apart from a similar thing (colour, material, pattern, size, wear,
-any writing on it), and mark the box around it.
+Objects: list every separate thing you can see, large or small, including background and built-in pieces of the room.
+Name each as specifically as the picture allows (kind, brand or model when readable). For each, say where it is in a
+short phrase, give the details that would tell it apart from a similar thing (colour, material, pattern, size, wear,
+writing), and mark the box around it.
 
-Readable text: copy it exactly. When words spoken around this moment are given, they can help read blurry text (a
-slide that says "dendrogram" while the speaker says "dendrogram"), but never report text that is not visible.
+Readable text: copy it exactly. Spoken words given with the frame may help read blurry text, but never report text
+that is not visible.
 
-The glasses are not always worn. If the view is fixed, very low or tilted, or a person faces the camera from close by,
-the glasses have probably been set down; say so in the summary, and remember that the person facing them may be the
-wearer.
+If the view looks set down (fixed, very low or tilted, or someone faces the camera from close by), say so in the
+summary; the person facing the camera may be the wearer.
 
 Report only what is visible. Do not guess the names of people."""
 
@@ -106,7 +103,7 @@ def spoken_near(lines: list[dict], offset: float) -> str:
 def caption_image(path: Path, model: str = CAPTION_MODEL, spoken: str = ""):
     """Ask the model to describe one image, with what was said around it if anything. Return (Caption, usage)."""
     image_url = image_link(path)
-    said = [{"type": "input_text", "text": f"Said around this moment: {spoken}"}] if spoken else []
+    said = [{"type": "input_text", "text": f"Said around this recording: {spoken}"}] if spoken else []
 
     response = llm.client().responses.parse(
         model=model,
@@ -135,13 +132,13 @@ def save_result(conn, totals: dict, frame_id: int, caption: Caption, usage, mode
     totals["output_tokens"] += usage.output_tokens
 
 
-def caption_moment(conn, moment_id: str, limit: int | None = None, model: str = CAPTION_MODEL) -> dict:
-    """Caption the moment's frames that have no caption yet, several at a time."""
+def caption_recording(conn, recording_id: str, limit: int | None = None, model: str = CAPTION_MODEL) -> dict:
+    """Caption the recording's frames that have no caption yet, several at a time."""
     llm.require_price(model)
-    storage.fetch_folder(DATA_DIR / "moments" / moment_id)
+    storage.fetch_folder(DATA_DIR / "moments" / recording_id)
 
-    frames = db.frames_without_caption(conn, moment_id, limit)
-    lines = db.transcript_lines(conn, moment_id)
+    frames = db.frames_without_caption(conn, recording_id, limit)
+    lines = db.transcript_lines(conn, recording_id)
     started = time.monotonic()
     totals = {"frames": 0, "failed": 0, "usd": 0.0, "input_tokens": 0, "output_tokens": 0}
 
@@ -170,8 +167,8 @@ def caption_moment(conn, moment_id: str, limit: int | None = None, model: str = 
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Caption a moment's frames.")
-    parser.add_argument("moment_id")
+    parser = argparse.ArgumentParser(description="Caption a recording's frames.")
+    parser.add_argument("recording_id")
     parser.add_argument("--limit", type=int, help="caption at most this many frames")
     parser.add_argument("--redo", action="store_true", help="pay to caption every frame again")
     parser.add_argument("--model", default=CAPTION_MODEL)
@@ -179,7 +176,7 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def print_report(totals: dict, remaining: int, model: str, moment_dir: Path) -> None:
+def print_report(totals: dict, remaining: int, model: str, recording_dir: Path) -> None:
     print(f"\nCaptioned {totals['frames']} frames in {totals['seconds']:.0f} s with {model}.")
 
     if totals["frames"]:
@@ -190,26 +187,26 @@ def print_report(totals: dict, remaining: int, model: str, moment_dir: Path) -> 
         print(f"{totals['failed']} failed; run again to retry them.")
 
     print(f"{remaining} frames still without a caption.")
-    print(f"Look at: {moment_dir / 'index.html'}")
+    print(f"Look at: {recording_dir / 'index.html'}")
 
 
 def main() -> int:
     args = parse_arguments()
-    moment_dir = DATA_DIR / "moments" / args.moment_id
+    recording_dir = DATA_DIR / "moments" / args.recording_id
 
-    if storage.local_copy(moment_dir / "manifest.json") is None:
-        print(f"error: no moment at {moment_dir}", file=sys.stderr)
+    if storage.local_copy(recording_dir / "manifest.json") is None:
+        print(f"error: no recording at {recording_dir}", file=sys.stderr)
         return 1
 
     with db.connect() as conn:
         if args.redo:
-            db.clear_captions(conn, args.moment_id)
+            db.clear_captions(conn, args.recording_id)
 
-        totals = caption_moment(conn, args.moment_id, args.limit, args.model)
+        totals = caption_recording(conn, args.recording_id, args.limit, args.model)
 
-        remaining = len(db.frames_without_caption(conn, args.moment_id))
+        remaining = len(db.frames_without_caption(conn, args.recording_id))
 
-    print_report(totals, remaining, args.model, moment_dir)
+    print_report(totals, remaining, args.model, recording_dir)
 
     return 0
 

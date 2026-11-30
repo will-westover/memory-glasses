@@ -7,22 +7,12 @@ from server.shared import llm
 from server.shared.config import SUMMARY_MODEL
 
 INSTRUCTIONS = """\
-Below are things someone's camera glasses saw in one recording that had been seen before at the same place. For each
-you get when it was last seen before and how it was then, and how it is now: the room, where it was, and what it
-looked like. Most things will not have changed: say so by leaving them out.
+Below are things someone's camera glasses saw again at the same place. For each you get how it was last time and how
+it is now. Most will not have changed: leave those out.
 
-Where a thing is was described from the camera's view (left, right, behind, in the foreground), which shifts whenever
-the wearer stands somewhere else, and the same furniture can be named differently (a TV stand and a media console).
-The room is the one the wearer stood in, and a thing can be seen from more than one room. Doors, windows, blinds,
-built-in fixtures and large furniture do not move. So count a movable thing as moved only when it is clearly on or in a
-different piece of furniture or surface than before (on the sofa before, on the bed now); being near, beside or on
-the same furniture under another name is not a move. Count it as looking different only when its state clearly
-changed (open or closed, on or off, folded, fuller or emptier), not when colours, names or details are just described
-differently. Things worn or carried by the wearer move with them: they changed only if they were taken off, put down
-or picked up. When in doubt, leave it out.
-
-Write one short sentence for each real change, naming the thing plainly and saying when it was last seen, like "The
-blanket was on the sofa on Monday; now it is on the bed."
+Count a real change only when the thing clearly moved to a different surface or its state clearly changed. Ignore
+shifts in the camera's viewpoint, and ignore when the same place or look is just worded differently. When in doubt,
+leave it out. Write one short sentence for each real change, naming the thing and when it was last seen.
 """
 
 
@@ -45,10 +35,10 @@ def described(sighting: dict) -> str:
     return f"{sighting['at'].astimezone():%A %d %B %H:%M}: {room}{where}; {details}"
 
 
-def write_changes(conn, moment_id: str) -> int:
-    """Compare each thing seen again in a moment with the last time it was seen, store what changed as facts, and
+def write_changes(conn, recording_id: str) -> int:
+    """Compare each thing seen again in a recording with the last time it was seen, store what changed as facts, and
     return how many changes there were."""
-    pairs = db.seen_again(conn, moment_id)
+    pairs = db.seen_again(conn, recording_id)
     found = []
 
     if pairs:
@@ -75,12 +65,12 @@ def write_changes(conn, moment_id: str) -> int:
             "end_offset_seconds": pairs[change.number - 1][0]["offset_seconds"],
             "text": change.text,
             "frame_ids": [pairs[change.number - 1][0]["frame_id"]],
-            "entity_id": pairs[change.number - 1][0]["entity_id"],
+            "thing_id": pairs[change.number - 1][0]["thing_id"],
         }
         for change in found
     ]
     vectors = llm.embed(conn, [fact["text"] for fact in facts], "embed") if facts else []
-    db.add_facts(conn, moment_id, "change", facts, vectors)
+    db.add_facts(conn, recording_id, "change", facts, vectors)
     conn.commit()
 
     return len(facts)

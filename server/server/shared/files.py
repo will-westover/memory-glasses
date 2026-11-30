@@ -1,4 +1,4 @@
-"""A moment's kept files: its manifest, video and extras, fetched from storage when needed."""
+"""A recording's kept files: its manifest, video and extras, fetched from storage when needed."""
 
 import json
 
@@ -8,9 +8,9 @@ from server.shared.config import DATA_DIR
 MOMENTS_DIR = (DATA_DIR / "moments").resolve()
 
 
-def manifest_of(moment_id: str) -> dict:
-    """Return a moment's manifest, or an empty one if it can't be read."""
-    path = (MOMENTS_DIR / moment_id / "manifest.json").resolve()
+def manifest_of(recording_id: str) -> dict:
+    """Return a recording's manifest, or an empty one if it can't be read."""
+    path = (MOMENTS_DIR / recording_id / "manifest.json").resolve()
 
     if not path.is_relative_to(MOMENTS_DIR) or storage.local_copy(path) is None:
         return {}
@@ -18,10 +18,10 @@ def manifest_of(moment_id: str) -> dict:
     return json.loads(path.read_text())
 
 
-def video_path(moment_id: str, download: bool = True):
-    """Return the path of a moment's original video, or None if it wasn't kept."""
-    folder = (MOMENTS_DIR / moment_id).resolve()
-    video_file = manifest_of(moment_id).get("video_file")
+def video_path(recording_id: str, download: bool = True):
+    """Return the path of a recording's original video, or None if it wasn't kept."""
+    folder = (MOMENTS_DIR / recording_id).resolve()
+    video_file = manifest_of(recording_id).get("video_file")
 
     if not folder.is_relative_to(MOMENTS_DIR) or not video_file:
         return None
@@ -34,12 +34,12 @@ def video_path(moment_id: str, download: bool = True):
     return storage.local_copy(path)
 
 
-def current_extras(moment_id: str) -> dict:
-    """Return the extra files kept with a moment, by name."""
-    folder = MOMENTS_DIR / moment_id
+def current_extras(recording_id: str) -> dict:
+    """Return the extra files kept with a recording, by name."""
+    folder = MOMENTS_DIR / recording_id
 
     return {
         name: folder / name
-        for name in manifest_of(moment_id).get("extras", [])
+        for name in manifest_of(recording_id).get("extras", [])
         if storage.local_copy(folder / name) is not None
     }

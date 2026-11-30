@@ -1,20 +1,20 @@
-"""Facts, the rows search returns, and each moment's overview."""
+"""Facts, the rows search returns, and each recording's overview."""
 
 import psycopg
 
 
-def replace_facts(conn: psycopg.Connection, moment_id: str, facts: list[dict], vectors: list[str]) -> None:
-    """Store a moment's facts and the frames each covers, replacing any earlier ones; rebuilds of one moment wait in turn."""
-    conn.execute("select pg_advisory_xact_lock(hashtext('facts:' || %s))", (moment_id,))
-    conn.execute("delete from fact where moment_id = %s", (moment_id,))
+def replace_facts(conn: psycopg.Connection, recording_id: str, facts: list[dict], vectors: list[str]) -> None:
+    """Store a recording's facts and the frames each covers, replacing any earlier ones; rebuilds of one recording wait in turn."""
+    conn.execute("select pg_advisory_xact_lock(hashtext('facts:' || %s))", (recording_id,))
+    conn.execute("delete from fact where recording_id = %s", (recording_id,))
 
     with conn.cursor() as cursor:
         cursor.executemany(
-            "insert into fact (moment_id, frame_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding,"
-            " entity_id, episode_id) values (%s, %s, %s, %s, %s, %s, %s, %s, %s::halfvec, %s, %s) returning id",
+            "insert into fact (recording_id, frame_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding,"
+            " thing_id, event_id) values (%s, %s, %s, %s, %s, %s, %s, %s, %s::halfvec, %s, %s) returning id",
             [
                 (
-                    moment_id,
+                    recording_id,
                     fact["frame_id"],
                     fact["kind"],
                     fact["at"],
@@ -23,8 +23,8 @@ def replace_facts(conn: psycopg.Connection, moment_id: str, facts: list[dict], v
                     fact["text"],
                     fact.get("title"),
                     vector,
-                    fact.get("entity_id"),
-                    fact.get("episode_id"),
+                    fact.get("thing_id"),
+                    fact.get("event_id"),
                 )
                 for fact, vector in zip(facts, vectors)
             ],
@@ -45,13 +45,13 @@ def replace_facts(conn: psycopg.Connection, moment_id: str, facts: list[dict], v
 
 
 FACT_SELECT = (
-    "select fact.id, fact.kind, fact.at, fact.moment_id, fact.offset_seconds,"
+    "select fact.id, fact.kind, fact.at, fact.recording_id, fact.offset_seconds,"
     "       coalesce(fact.end_offset_seconds, fact.offset_seconds), fact.text,"
     "       coalesce(frame.image_path, best.image_path, closest.image_path), frame.x, frame.z, room.name,"
-    "       fact.frame_id, coalesce(thing.merged_into, fact.entity_id), fact.episode_id,"
-    "       moment.title, moment.started_at, moment.duration_seconds"
-    "  from fact left join frame on frame.id = fact.frame_id left join entity thing on thing.id = fact.entity_id"
-    "  join moment on moment.id = fact.moment_id left join room on room.id = frame.room_id"
+    "       fact.frame_id, coalesce(thing.merged_into, fact.thing_id), fact.event_id,"
+    "       recording.title, recording.started_at, recording.duration_seconds"
+    "  from fact left join frame on frame.id = fact.frame_id left join thing on thing.id = fact.thing_id"
+    "  join recording on recording.id = fact.recording_id left join room on room.id = frame.room_id"
     "  left join lateral ("
     "    select seen.image_path from fact_frame covered join frame seen on seen.id = covered.frame_id"
     "      join fact shown on shown.frame_id = seen.id and shown.kind = 'frame'"
@@ -60,7 +60,7 @@ FACT_SELECT = (
     "  ) best on true"
     "  left join lateral ("
     "    select near.image_path from frame near"
-    "     where fact.frame_id is null and best.image_path is null and near.moment_id = fact.moment_id"
+    "     where fact.frame_id is null and best.image_path is null and near.recording_id = fact.recording_id"
     "       and near.captioned_at is not null"
     "     order by abs(extract(epoch from near.captured_at - fact.at)) limit 1"
     "  ) closest on true"
@@ -77,7 +77,7 @@ def fact_rows(rows) -> list[dict]:
             "id": fact_id,
             "kind": kind,
             "at": at,
-            "moment_id": moment_id,
+            "recording_id": recording_id,
             "offset_seconds": float(offset),
             "end_offset_seconds": float(end),
             "text": text,
@@ -85,17 +85,17 @@ def fact_rows(rows) -> list[dict]:
             "position": [x, z] if x is not None else None,
             "room": room,
             "frame_id": frame_id,
-            "entity_id": entity_id,
-            "episode_id": episode_id,
-            "moment_title": moment_title,
-            "moment_start": moment_start,
-            "moment_seconds": float(moment_seconds or 0),
+            "thing_id": thing_id,
+            "event_id": event_id,
+            "recording_title": recording_title,
+            "recording_start": recording_start,
+            "recording_seconds": float(recording_seconds or 0),
         }
         for (
             fact_id,
             kind,
             at,
-            moment_id,
+            recording_id,
             offset,
             end,
             text,
@@ -104,11 +104,11 @@ def fact_rows(rows) -> list[dict]:
             z,
             room,
             frame_id,
-            entity_id,
-            episode_id,
-            moment_title,
-            moment_start,
-            moment_seconds,
+            thing_id,
+            event_id,
+            recording_title,
+            recording_start,
+            recording_seconds,
         ) in rows
     ]
 
@@ -118,12 +118,12 @@ def nearby_facts(conn: psycopg.Connection, fact_id: int, metres: float, limit: i
     return fact_rows(
         conn.execute(
             "with origin as ("
-            "    select frame.x, frame.z, frame.moment_id, fs.place_id, fs.in_place_map from fact"
-            "      join frame on frame.id = fact.frame_id left join frame_segment fs on fs.frame_id = frame.id"
+            "    select frame.x, frame.z, frame.recording_id, fs.place_id, fs.in_place_map from fact"
+            "      join frame on frame.id = fact.frame_id left join frame_visit fs on fs.frame_id = frame.id"
             "     where fact.id = %(id)s and frame.x is not null)"
-            f" {FACT_SELECT} left join frame_segment fs on fs.frame_id = frame.id, origin"
+            f" {FACT_SELECT} left join frame_visit fs on fs.frame_id = frame.id, origin"
             " where frame.x is not null and fact.id <> %(id)s and fact.kind in ('frame', 'object', 'text', 'person')"
-            "   and (frame.moment_id = origin.moment_id"
+            "   and (frame.recording_id = origin.recording_id"
             "        or (fs.place_id = origin.place_id and fs.in_place_map and origin.in_place_map))"
             "   and sqrt(power(frame.x - origin.x, 2) + power(frame.z - origin.z, 2)) <= %(metres)s"
             " order by fact.at desc limit %(limit)s",
@@ -132,26 +132,26 @@ def nearby_facts(conn: psycopg.Connection, fact_id: int, metres: float, limit: i
     )
 
 
-def thing_facts(conn: psycopg.Connection, entity_ids: list[int]) -> list[dict]:
+def latest_thing_facts(conn: psycopg.Connection, thing_ids: list[int]) -> list[dict]:
     """Return the latest object fact about each of some things, in the order the things are given."""
     rows = fact_rows(
         conn.execute(
-            f"{FACT_SELECT} where fact.id in (select distinct on (entity_id) id from fact"
-            "  where entity_id = any(%s) and kind = 'object' order by entity_id, at desc)",
-            (entity_ids,),
+            f"{FACT_SELECT} where fact.id in (select distinct on (thing_id) id from fact"
+            "  where thing_id = any(%s) and kind = 'object' order by thing_id, at desc)",
+            (thing_ids,),
         )
     )
-    order = {entity_id: index for index, entity_id in enumerate(entity_ids)}
+    order = {thing_id: index for index, thing_id in enumerate(thing_ids)}
 
-    return sorted(rows, key=lambda fact: order.get(fact.get("entity_id"), len(order)))
+    return sorted(rows, key=lambda fact: order.get(fact.get("thing_id"), len(order)))
 
 
-def entity_facts(conn: psycopg.Connection, fact_id: int, limit: int = 30) -> list[dict]:
-    """Return the facts about the same thing or person as one fact, across every moment, oldest first."""
+def thing_facts(conn: psycopg.Connection, fact_id: int, limit: int = 30) -> list[dict]:
+    """Return the facts about the same thing or person as one fact, across every recording, oldest first."""
     return fact_rows(
         conn.execute(
-            f"{FACT_SELECT} where coalesce(thing.merged_into, fact.entity_id) = ("
-            "    select coalesce(e.merged_into, e.id) from fact f join entity e on e.id = f.entity_id where f.id = %s)"
+            f"{FACT_SELECT} where coalesce(thing.merged_into, fact.thing_id) = ("
+            "    select coalesce(e.merged_into, e.id) from fact f join thing e on e.id = f.thing_id where f.id = %s)"
             " and fact.kind in ('object', 'person', 'change') order by fact.at desc limit %s",
             (fact_id, limit),
         )
@@ -163,29 +163,29 @@ def facts_by_id(conn: psycopg.Connection, fact_ids: list[int]) -> list[dict]:
     return fact_rows(conn.execute(f"{FACT_SELECT} where fact.id = any(%s)", (fact_ids,)))
 
 
-def timeline(conn: psycopg.Connection, start, end, moments: list[str] | None = None) -> list[dict]:
-    """Return the frames, speech and summaries that overlap two times, in order, from only the given moments if named."""
+def timeline(conn: psycopg.Connection, start, end, recordings: list[str] | None = None) -> list[dict]:
+    """Return the frames, speech and scenes that overlap two times, in order, from only the given recordings if named."""
     return fact_rows(
         conn.execute(
             f"{FACT_SELECT} where fact.at <= %(end)s and {ENDS_AT} >= %(start)s"
-            " and fact.kind in ('frame', 'speech', 'summary', 'recording', 'activity', 'conversation', 'day', 'change')"
-            " and (%(moments)s::text[] is null or fact.moment_id = any(%(moments)s::text[]))"
+            " and fact.kind in ('frame', 'speech', 'scene', 'recording', 'activity', 'conversation', 'day', 'change')"
+            " and (%(recordings)s::text[] is null or fact.recording_id = any(%(recordings)s::text[]))"
             " order by fact.at, fact.id",
-            {"start": start, "end": end, "moments": moments},
+            {"start": start, "end": end, "recordings": recordings},
         )
     )
 
 
-def add_facts(conn: psycopg.Connection, moment_id: str, kind: str, facts: list[dict], vectors: list[str]) -> None:
-    """Store a moment's facts of one kind, with the frames each covers, replacing any earlier facts of that kind."""
-    conn.execute("delete from fact where moment_id = %s and kind = %s", (moment_id, kind))
+def add_facts(conn: psycopg.Connection, recording_id: str, kind: str, facts: list[dict], vectors: list[str]) -> None:
+    """Store a recording's facts of one kind, with the frames each covers, replacing any earlier facts of that kind."""
+    conn.execute("delete from fact where recording_id = %s and kind = %s", (recording_id, kind))
 
     for fact, vector in zip(facts, vectors):
         fact_id = conn.execute(
-            "insert into fact (moment_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding, episode_id,"
-            " entity_id) values (%s, %s, %s, %s, %s, %s, %s, %s::halfvec, %s, %s) returning id",
+            "insert into fact (recording_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding, event_id,"
+            " thing_id) values (%s, %s, %s, %s, %s, %s, %s, %s::halfvec, %s, %s) returning id",
             (
-                moment_id,
+                recording_id,
                 kind,
                 fact["at"],
                 fact.get("offset_seconds", 0),
@@ -193,8 +193,8 @@ def add_facts(conn: psycopg.Connection, moment_id: str, kind: str, facts: list[d
                 fact["text"],
                 fact.get("title"),
                 vector,
-                fact.get("episode_id"),
-                fact.get("entity_id"),
+                fact.get("event_id"),
+                fact.get("thing_id"),
             ),
         ).fetchone()[0]
 
@@ -205,50 +205,55 @@ def add_facts(conn: psycopg.Connection, moment_id: str, kind: str, facts: list[d
             )
 
 
-def add_fact(conn: psycopg.Connection, moment_id: str, fact: dict, vector: str) -> None:
-    """Store one more fact for a moment, replacing any earlier fact of the same kind."""
-    add_facts(conn, moment_id, fact["kind"], [fact], [vector])
+def add_fact(conn: psycopg.Connection, recording_id: str, fact: dict, vector: str) -> None:
+    """Store one more fact for a recording, replacing any earlier fact of the same kind."""
+    add_facts(conn, recording_id, fact["kind"], [fact], [vector])
 
 
-def moment_length(conn: psycopg.Connection, moment_id: str) -> float:
-    """Return how long a moment's recording ran, in seconds."""
-    return float(conn.execute("select duration_seconds from moment where id = %s", (moment_id,)).fetchone()[0] or 0)
-
-
-def save_overview(conn: psycopg.Connection, moment_id: str, title: str, overview: str) -> None:
-    """Store a moment's title and overview."""
-    conn.execute("update moment set title = %s, overview = %s where id = %s", (title, overview, moment_id))
-
-
-def moments_without_title(conn: psycopg.Connection) -> list[str]:
-    """Return the moments that have summaries but no title yet, oldest first."""
-    rows = conn.execute(
-        "select m.id from moment m where m.title is null"
-        " and exists (select 1 from fact f where f.moment_id = m.id and f.kind = 'summary') order by m.started_at"
+def recording_length(conn: psycopg.Connection, recording_id: str) -> float:
+    """Return how long a recording ran, in seconds."""
+    return float(
+        conn.execute("select duration_seconds from recording where id = %s", (recording_id,)).fetchone()[0] or 0
     )
 
-    return [moment_id for (moment_id,) in rows]
+
+def save_overview(conn: psycopg.Connection, recording_id: str, title: str, overview: str) -> None:
+    """Store a recording's title and overview."""
+    conn.execute("update recording set title = %s, overview = %s where id = %s", (title, overview, recording_id))
 
 
-def moment_overview(conn: psycopg.Connection, moment_id: str) -> tuple:
-    """Return (title, overview) for a moment."""
-    return conn.execute("select title, overview from moment where id = %s", (moment_id,)).fetchone() or (None, None)
-
-
-def chapter_titles(conn: psycopg.Connection, moment_id: str) -> dict[int, str]:
-    """Return the chapter title of each of a moment's summaries, by fact id."""
+def recordings_without_title(conn: psycopg.Connection) -> list[str]:
+    """Return the recordings that have scenes but no title yet, oldest first."""
     rows = conn.execute(
-        "select id, title from fact where moment_id = %s and kind = 'summary' and title is not null", (moment_id,)
+        "select m.id from recording m where m.title is null"
+        " and exists (select 1 from fact f where f.recording_id = m.id and f.kind = 'scene') order by m.started_at"
+    )
+
+    return [recording_id for (recording_id,) in rows]
+
+
+def recording_overview(conn: psycopg.Connection, recording_id: str) -> tuple:
+    """Return (title, overview) for a recording."""
+    return conn.execute("select title, overview from recording where id = %s", (recording_id,)).fetchone() or (
+        None,
+        None,
+    )
+
+
+def scene_titles(conn: psycopg.Connection, recording_id: str) -> dict[int, str]:
+    """Return the title of each of a recording's scene facts, by fact id."""
+    rows = conn.execute(
+        "select id, title from fact where recording_id = %s and kind = 'scene' and title is not null", (recording_id,)
     )
 
     return dict(rows.fetchall())
 
 
-def summaries(conn: psycopg.Connection, moment_id: str) -> list[dict]:
-    """Return a moment's summary facts, in order."""
+def scene_facts(conn: psycopg.Connection, recording_id: str) -> list[dict]:
+    """Return a recording's scene facts, in order."""
     return fact_rows(
         conn.execute(
-            f"{FACT_SELECT} where fact.moment_id = %s and fact.kind = 'summary' order by fact.at", (moment_id,)
+            f"{FACT_SELECT} where fact.recording_id = %s and fact.kind = 'scene' order by fact.at", (recording_id,)
         )
     )
 
@@ -271,11 +276,11 @@ def source_details(conn: psycopg.Connection, facts: list[dict]) -> dict:
         "          from face fa join person pe on pe.id = fa.person_id"
         "         where fa.frame_id = f.frame_id"
         "            or fa.frame_id in (select ff.frame_id from fact_frame ff where ff.fact_id = f.id)),"
-        "       (select a.speaker from audio_segment a where a.moment_id = f.moment_id"
+        "       (select a.speaker from speech_line a where a.recording_id = f.recording_id"
         "         and a.offset_seconds >= f.offset_seconds - 0.01 order by a.offset_seconds limit 1),"
         "       f.end_offset_seconds"
         "  from fact f"
-        "  left join segment s on s.moment_id = f.moment_id and f.at between s.start_at and s.end_at"
+        "  left join visit s on s.recording_id = f.recording_id and f.at between s.start_at and s.end_at"
         "  left join place p on p.id = s.place_id"
         " where f.id = any(%s)",
         (ids,),

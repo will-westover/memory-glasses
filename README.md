@@ -18,9 +18,9 @@ Inside `server/server/`, the same word means the same thing at every layer:
 
 | Idea | The work | Its routes | Its tables |
 | --- | --- | --- | --- |
-| Moments | [ingest/pipeline.py](server/server/ingest/pipeline.py), [ingest/](server/server/ingest/) | [api/moments.py](server/server/api/moments.py) | [db/moments.py](server/server/db/moments.py), [db/facts.py](server/server/db/facts.py) |
+| Recordings | [ingest/pipeline.py](server/server/ingest/pipeline.py), [ingest/](server/server/ingest/) | [api/recordings.py](server/server/api/recordings.py) | [db/recordings.py](server/server/db/recordings.py), [db/facts.py](server/server/db/facts.py) |
 | Asking | [agent/](server/server/agent/), [agent/search.py](server/server/agent/search.py), [agent/chat.py](server/server/agent/chat.py) | [api/chats.py](server/server/api/chats.py) | [db/chats.py](server/server/db/chats.py), [db/costs.py](server/server/db/costs.py) |
-| Glasses | [ingest/glasses.py](server/server/ingest/glasses.py) | [api/glasses.py](server/server/api/glasses.py) | [db/recordings.py](server/server/db/recordings.py) |
+| Glasses | [ingest/glasses.py](server/server/ingest/glasses.py) | [api/glasses.py](server/server/api/glasses.py) | [db/glasses_uploads.py](server/server/db/glasses_uploads.py) |
 | Slow work | [jobs/jobs.py](server/server/jobs/jobs.py), [jobs/worker.py](server/server/jobs/worker.py) | [api/uploads.py](server/server/api/uploads.py) | [db/jobs.py](server/server/db/jobs.py) |
 | Places and rooms | [ingest/places.py](server/server/ingest/places.py), [shared/gps.py](server/server/shared/gps.py) | [api/places.py](server/server/api/places.py) | [db/places.py](server/server/db/places.py) |
 | People | [names.py](server/server/names.py), [ingest/faces.py](server/server/ingest/faces.py) | [api/people.py](server/server/api/people.py) | [db/people.py](server/server/db/people.py) |
@@ -29,18 +29,21 @@ Inside `server/server/`, the same word means the same thing at every layer:
 
 ## What happens to a photo
 
+In short: photo → caption → scene narrative + things (linked within the recording) → places/rooms → link across
+recordings → change facts → activities/conversations/day → searchable facts the agent reads.
+
 1. The glasses take a photo and send it over Bluetooth in pieces: [link.rs](firmware/glasses/src/link.rs), using
    the packets in [protocol](firmware/protocol/src/lib.rs).
 2. The phone checks it and confirms: [GlassesLink.swift](app/MemoryGlasses/Glasses/GlassesLink.swift).
 3. The phone uploads it to storage and tells the server:
    [FrameUploader.swift](app/MemoryGlasses/Glasses/FrameUploader.swift) to `POST /glasses/frames` in
    [api/glasses.py](server/server/api/glasses.py).
-4. The server counts it in the `recording` table: [ingest/glasses.py](server/server/ingest/glasses.py).
-5. When the recording ends, a worker job joins the photos into a video: `process_glasses` in
+4. The server counts it in the `glasses_upload` table: [ingest/glasses.py](server/server/ingest/glasses.py).
+5. When the upload ends, a worker job joins the photos into a video: `process_glasses` in
    [jobs/jobs.py](server/server/jobs/jobs.py).
 6. The pipeline keeps the sharp frames, each with a small copy for lists ([ingest/thumbs.py](server/server/ingest/thumbs.py)), transcribes the speech, captions each frame (with the words spoken around
    it), finds faces and rooms, and builds the world model: [ingest/pipeline.py](server/server/ingest/pipeline.py). The result is a
-   moment.
+   recording.
 7. The audio becomes timed lines, each with a voiceprint: [ingest/transcript.py](server/server/ingest/transcript.py).
    Silero VAD finds the runs of speech, each run is transcribed on its own by `gpt-transcribe`
    (with `gpt-live-transcribe` when that hears nothing), and WeSpeaker gives each line a voiceprint:
@@ -48,10 +51,11 @@ Inside `server/server/`, the same word means the same thing at every layer:
    `silero_vad.onnx` from github.com/snakers4/silero-vad and `voxceleb_resnet34_LM.onnx` from
    huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM.
 8. Frames are grouped into scenes where the room changes, the photos stop looking alike, there is a gap or two
-   minutes pass. One call per scene sees its photos, captions, people and speech, and records each thing seen as a
-   sighting of a thing already known in the recording or a new one; people come from faces:
-   [ingest/facts.py](server/server/ingest/facts.py), [db/world.py](server/server/db/world.py).
-9. One text call picks the new things that are a particular object, not a surface or a vague shape. A thing with a
+   minutes pass. One call writes the scene's title and what happened; a second lists each thing once and links it to
+   earlier things in the same recording. People come from faces:
+   [ingest/scenes.py](server/server/ingest/scenes.py), [ingest/facts.py](server/server/ingest/facts.py),
+   [db/world.py](server/server/db/world.py).
+9. One text call picks the new things that could be recognised again later. A thing with a
    spot (below) is first matched, by one text call, to an earlier thing of the same kind within 1.5 m in the same room
    map. Each of the others is
    compared with the closest-reading earlier things at the same place (anywhere, if the place is unknown) by a vision
@@ -61,7 +65,7 @@ Inside `server/server/`, the same word means the same thing at every layer:
    changed, that becomes a change fact: [ingest/changes.py](server/server/ingest/changes.py).
    In phone recordings with a lidar mesh, each thing's box is traced from the camera onto the mesh to give its spot
    in metres: [ingest/spots.py](server/server/ingest/spots.py).
-10. One call groups the scenes into activities and the speech into whole conversations, and the day's summary is
+10. Scenes are grouped into activities and passages into conversations (separate calls), and the day's summary is
     rewritten from its activities: [ingest/activities.py](server/server/ingest/activities.py).
 11. Facts, the search index, are rebuilt from all of this: one per recording, activity, conversation, day, scene,
     thing, person, text and passage, each pointing at its photos.
@@ -77,7 +81,7 @@ A recording made in the app skips steps 1 to 5: it uploads the video straight to
 3. The question is searched straight away: its time is worked out while it is embedded, then search looks in that
    time first, finds facts by meaning and by keyword, merges the two, and keeps one fact per thing per scene:
    [agent/search.py](server/server/agent/search.py), [agent/when.py](server/server/agent/when.py).
-4. The agent answers from those facts, or calls tools (search, timeline, coverage, entity, nearby) until it can;
+4. The agent answers from those facts, or calls tools (search, timeline, coverage, thing, nearby) until it can;
    every fact it reads names its recording. The prompt is in [agent/prompt.py](server/server/agent/prompt.py), the
    tools in [agent/tools.py](server/server/agent/tools.py) and the loop in [agent/loop.py](server/server/agent/loop.py).
 5. The agent writes the answer with `[1]` markers for its sources; the raw messages and the cost of every model call
@@ -92,7 +96,7 @@ Run `make` to list them.
 | --- | --- |
 | `make test` | Run the server tests |
 | `make evals` | Ask every test question and grade the answers |
-| `make moments` | List the recorded moments |
+| `make recordings` | List the recordings |
 | `make app` | Build the iPhone app for the Simulator |
 | `make protocol` | Test the Bluetooth protocol and check the app against it |
 | `make firmware` | Build the glasses firmware |
@@ -107,4 +111,4 @@ Everything else on the server runs from `server/` as `uv run python -m server.<m
 ## More
 
 - The diagrams: [FigJam board](https://www.figma.com/board/io53Tnf7YwhP0FyOC8mVFf).
-- Goals, the words used (moment, frame, segment, place) and the rules the code follows: [CLAUDE.md](CLAUDE.md).
+- Goals, the words used (recording, frame, scene, visit, place) and the rules the code follows: [CLAUDE.md](CLAUDE.md).

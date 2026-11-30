@@ -26,52 +26,54 @@ def list_places(
 
 @router.get("/world")
 def world(conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return every place and every moment that has a location, to show on a map."""
+    """Return every place and every recording that has a location, to show on a map."""
     covers = db.covers(conn)
 
     return {
         "places": [place for place in db.list_places(conn) if place["lat"] is not None],
-        "moments": [{**moment, "cover": image_url(covers.get(moment["id"]))} for moment in db.located_moments(conn)],
+        "moments": [
+            {**recording, "cover": image_url(covers.get(recording["id"]))} for recording in db.located_recordings(conn)
+        ],
     }
 
 
 @router.get("/places/{place_id}")
 def place_detail(place_id: int, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return a place's rooms and the moments recorded there."""
+    """Return a place's rooms and the recordings recorded there."""
     found = next((place for place in db.list_places(conn) if place["id"] == place_id), None)
 
     if found is None:
         raise HTTPException(404, "no such place")
 
-    return {**found, "rooms": db.place_rooms(conn, place_id), "moment_ids": db.place_moments(conn, place_id)}
+    return {**found, "rooms": db.place_rooms(conn, place_id), "moment_ids": db.place_recordings(conn, place_id)}
 
 
 @router.get("/places/{place_id}/scene")
 def place_scene(place_id: int, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return every moment that shares a place's map, with its path and frames, in the map's coordinates."""
-    moments = []
-    mesh_moment = None
+    """Return every recording that shares a place's map, with its path and frames, in the map's coordinates."""
+    recordings = []
+    mesh_recording = None
 
-    for moment_id in db.place_moments(conn, place_id):
-        poses_file = MOMENTS_DIR / moment_id / "poses.json"
+    for recording_id in db.place_recordings(conn, place_id):
+        poses_file = MOMENTS_DIR / recording_id / "poses.json"
 
-        if not (db.moment_place(conn, moment_id) or {}).get("in_map"):
+        if not (db.recording_place(conn, recording_id) or {}).get("in_map"):
             continue
 
-        started_at, _, _ = db.moment_start_and_location(conn, moment_id)
-        moments.append(
+        started_at, _, _ = db.recording_start_and_location(conn, recording_id)
+        recordings.append(
             {
-                "id": moment_id,
+                "id": recording_id,
                 "started_at": started_at,
                 "path": thin(load_poses(poses_file), 300) if storage.local_copy(poses_file) else [],
-                "frames": [frame_json(frame) for frame in db.captioned_frames(conn, moment_id)],
+                "frames": [frame_json(frame) for frame in db.captioned_frames(conn, recording_id)],
             }
         )
 
-        if mesh_moment is None and storage.exists(MOMENTS_DIR / moment_id / "mesh.obj"):
-            mesh_moment = moment_id
+        if mesh_recording is None and storage.exists(MOMENTS_DIR / recording_id / "mesh.obj"):
+            mesh_recording = recording_id
 
-    return {"id": place_id, "mesh_moment": mesh_moment, "moments": moments}
+    return {"id": place_id, "mesh_moment": mesh_recording, "moments": recordings}
 
 
 @router.get("/places/{place_id}/map")
@@ -96,11 +98,11 @@ def rename_place(place_id: int, body: NewName, conn: psycopg.Connection = Depend
         raise HTTPException(404, "no such place")
 
     if old and name and old != name:
-        names.rename_place(conn, db.place_moments(conn, place_id), old, name)
+        names.rename_place(conn, db.place_recordings(conn, place_id), old, name)
         conn.commit()
     elif old != name:
         conn.commit()
-        start_rebuild(conn, db.place_moments(conn, place_id))
+        start_rebuild(conn, db.place_recordings(conn, place_id))
 
     return {"id": place_id, "name": name}
 
@@ -124,6 +126,6 @@ def rename_room(room_id: int, body: NewName, conn: psycopg.Connection = Depends(
         conn.commit()
     elif old != name:
         conn.commit()
-        start_rebuild(conn, db.place_moments(conn, place_id))
+        start_rebuild(conn, db.place_recordings(conn, place_id))
 
     return {"id": room_id, "name": name}

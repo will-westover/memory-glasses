@@ -1,4 +1,4 @@
-"""Short model calls around a chat: a title for each conversation and questions to suggest."""
+"""Short model calls around a chat: a title for each chat and questions to suggest."""
 
 from datetime import datetime
 
@@ -15,11 +15,9 @@ names a thread. No quotation marks and no full stop."""
 
 SUGGEST_INSTRUCTIONS = """\
 Someone wears camera glasses that record their day. Below is an overview of what was recorded most recently. Write
-three very simple questions they might ask to remember it, like "What did I do this morning?", "What did we talk
-about at dinner?" or "Who was I with on Friday?". Each under seven words, in plain everyday words, as if they had
-forgotten. Never put the answer or a detail of it in the question. Use times the way people say them (today,
-yesterday, this morning, Friday), counted from now, never clock times or dates. Make the three about different
-things: what they did, what was said, and who they were with or where.
+three short, simple questions they might ask to remember it, in everyday words, as if they had forgotten. Never put
+the answer or a detail of it in the question. Use times the way people say them (today, yesterday, this morning,
+Friday), counted from now, never clock times or dates. Make the three about different parts of what was recorded.
 
 It is now {now}."""
 

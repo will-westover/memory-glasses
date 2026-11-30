@@ -18,7 +18,7 @@ IN_RANGE_SQL = """
     (%(start)s::timestamptz is null
      or at + make_interval(secs => coalesce(end_offset_seconds, offset_seconds) - offset_seconds) >= %(start)s::timestamptz)
     and (%(end)s::timestamptz is null or at <= %(end)s::timestamptz)
-    and (%(moments)s::text[] is null or moment_id = any(%(moments)s::text[]))
+    and (%(recordings)s::text[] is null or recording_id = any(%(recordings)s::text[]))
 """
 
 BY_MEANING_SQL = f"""
@@ -53,10 +53,10 @@ def spread(facts: list[dict], limit: int, per_group: int = PER_SCENE_AND_KIND) -
     kept, counts = [], {}
 
     for fact in facts:
-        if fact.get("entity_id"):
-            group, most = ("entity", fact["entity_id"], fact.get("episode_id")), 1
+        if fact.get("thing_id"):
+            group, most = ("thing", fact["thing_id"], fact.get("event_id")), 1
         else:
-            group, most = (fact["moment_id"], fact.get("episode_id"), fact["kind"]), per_group
+            group, most = (fact["recording_id"], fact.get("event_id"), fact["kind"]), per_group
 
         if counts.get(group, 0) < most:
             counts[group] = counts.get(group, 0) + 1
@@ -74,10 +74,10 @@ def search(
     limit: int = 5,
     start: datetime | None = None,
     end: datetime | None = None,
-    moments: list[str] | None = None,
+    recordings: list[str] | None = None,
     vector: str | None = None,
 ) -> list[dict]:
-    """Return the facts that best match a question, best first, from only the given moments when some are named."""
+    """Return the facts that best match a question, best first, from only the given recordings when some are named."""
     vector = vector or llm.embed(conn, [question], "embed-question")[0]
     query_params = {
         "vector": vector,
@@ -85,10 +85,10 @@ def search(
         "limit": CANDIDATES_PER_RANKING,
         "start": start,
         "end": end,
-        "moments": moments,
+        "recordings": recordings,
     }
 
-    if start or end or moments:
+    if start or end or recordings:
         conn.execute("set local hnsw.iterative_scan = relaxed_order")
 
     by_meaning = [fact_id for (fact_id,) in conn.execute(BY_MEANING_SQL, query_params)]
@@ -110,19 +110,19 @@ def search(
 
 
 def search_within(
-    conn, question: str, limit: int, window: tuple, moments: list[str] | None = None, vector: str | None = None
+    conn, question: str, limit: int, window: tuple, recordings: list[str] | None = None, vector: str | None = None
 ) -> list[dict]:
     """Search inside the question's time window first, and everywhere only if nothing there matches."""
     start, end = window
     vector = vector or llm.embed(conn, [question], "embed-question")[0]
 
     if start and end:
-        found = search(conn, question, limit, start, end, moments, vector)
+        found = search(conn, question, limit, start, end, recordings, vector)
 
         if found:
             return found
 
-    return search(conn, question, limit, moments=moments, vector=vector)
+    return search(conn, question, limit, recordings=recordings, vector=vector)
 
 
 def print_results(results: list[dict]) -> None:

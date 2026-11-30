@@ -9,21 +9,28 @@ from server.agent.citations import renumber
 
 
 class NextStep(BaseModel):
-    label: str = Field(description="A few words, e.g. Search all of last week")
+    label: str = Field(description="A few words naming another way to look")
     question: str = Field(description="The full question to ask instead")
 
 
 class Answer(BaseModel):
     answer: str = Field(
-        description="The answer in a sentence or two of plain words, with [fact number] after each claim"
+        description="The answer in plain words, with [fact number] after each claim"
     )
     found: bool = Field(description="True if the facts answer the question, false if they do not")
     sources: list[int] = Field(description="Numbers of the facts the answer rests on, in the order first used")
-    highlight: int | None = Field(description="Number of the fact that best shows the answer, or null")
+    highlight: int | None = Field(
+        description="Number of the one fact whose photo or words best show the answer, or null if none stands out"
+    )
     highlight_reason: str | None = Field(description="Why that fact, in a few words, or null")
-    layout: Literal["photo", "quote", "people", "place", "timeline", "text"]
-    follow_ups: list[str] = Field(description="Two or three short questions the wearer might ask next")
-    next_steps: list[NextStep] = Field(description="Other ways to look when found is false; empty otherwise")
+    layout: Literal["photo", "quote", "people", "place", "timeline", "text"] = Field(
+        description="photo if one picture shows it; quote if it is what someone said; people if about who was "
+        "there; place if about where; timeline if about a stretch of time or sequence; text otherwise"
+    )
+    follow_ups: list[str] = Field(description="Two or three short follow-up questions in your own words")
+    next_steps: list[NextStep] = Field(
+        description="Two or three other ways to look when found is false; empty when found is true"
+    )
 
 
 NO_ANSWER = Answer(

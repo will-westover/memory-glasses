@@ -52,10 +52,10 @@ def test_a_kept_video_is_copied_inside_r2_so_mirroring_sends_nothing(r2, tmp_pat
     assert r2.Object("moments/m1/video.mov").get()["Body"].read() == b"video"
 
 
-def test_a_frame_the_glasses_put_in_r2_takes_its_place_in_the_recording(r2, tmp_path, monkeypatch):
+def test_a_frame_the_glasses_put_in_r2_takes_its_place_in_the_upload(r2, tmp_path, monkeypatch):
     monkeypatch.setattr(glasses, "GLASSES_DIR", tmp_path / "glasses")
     monkeypatch.setattr(
-        glasses, "claim_frame_path", lambda conn, recording, taken: tmp_path / "glasses" / recording / "000002500.jpg"
+        glasses, "claim_frame_path", lambda conn, upload, taken: tmp_path / "glasses" / upload / "000002500.jpg"
     )
     r2.put_object(Key="glasses/rec1/" + "a" * 32 + ".pending", Body=b"\xff\xd8 first")
 

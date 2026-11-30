@@ -1,4 +1,4 @@
-"""Turn a moment's captions and transcript into facts that each cover a stretch of time, each embedded."""
+"""Turn a recording's captions and transcript into facts that each cover a stretch of time, each embedded."""
 
 import argparse
 import sys
@@ -10,7 +10,7 @@ from server.shared.config import SUMMARY_MODEL, minutes_seconds, spoken_length
 from server.ingest.activities import write_activities
 from server.ingest.changes import write_changes
 from server.ingest.spots import place_things
-from server.ingest.link import link_moment
+from server.ingest.link import link_recording
 from server.ingest.overview import write_overview
 from server.shared.gps import place_for
 from server.ingest.scenes import (
@@ -18,19 +18,19 @@ from server.ingest.scenes import (
     best_crop,
     group_frames,
     group_passages,
+    group_scenes,
     listed_objects,
     places_seen,
     relevant,
     remember,
     spoken,
-    stretches,
-    summarise_stretch,
+    summarise_scene,
     things_by_name,
     vector,
 )
 
 KINDS = (
-    "frame", "person", "object", "text", "speech", "said", "summary", "recording", "activity", "conversation", "change",
+    "frame", "person", "object", "text", "speech", "said", "scene", "recording", "activity", "conversation", "change",
 )
 
 
@@ -102,8 +102,8 @@ def said_facts(passages: list[list[dict]], said: list[Said], place: str | None) 
     ]
 
 
-def summary_fact(frames: list[dict], passages: list[list[dict]], text: str, title: str) -> dict:
-    """Return the fact that sums up a whole stretch."""
+def scene_fact(frames: list[dict], passages: list[list[dict]], text: str, title: str) -> dict:
+    """Return the fact that sums up a whole scene."""
     starts = [(frame["offset_seconds"], frame["at"]) for frame in frames]
     starts += [(passage[0]["start"], passage[0]["at"]) for passage in passages]
     offset, at = min(starts)
@@ -115,25 +115,27 @@ def summary_fact(frames: list[dict], passages: list[list[dict]], text: str, titl
         "at": at,
         "offset_seconds": offset,
         "end_offset_seconds": end,
-        "kind": "summary",
+        "kind": "scene",
         "text": text,
         "title": title,
     }
 
 
-def stretch_facts(
-    frames: list[dict], passages: list[list[dict]], place: str | None, stretch, known: list[dict], scene: int
+def facts_for_scene(
+    frames: list[dict], passages: list[list[dict]], place: str | None, described, known: list[dict], scene: int
 ) -> list[dict]:
     """Return one scene's summary, things, people, text and said facts, adding what it saw to `known`."""
     where = at_place(place, frames[0].get("room") if frames else None)
-    context = first_sentence(stretch.happened) if stretch else first_sentence(frames[0]["summary"]) if frames else ""
+    context = (
+        first_sentence(described.happened) if described else first_sentence(frames[0]["summary"]) if frames else ""
+    )
     facts = []
 
-    if stretch:
-        facts.append(summary_fact(frames, passages, f"{stretch.happened}{where}", stretch.title))
-        facts += said_facts(passages, stretch.said, place)
+    if described:
+        facts.append(scene_fact(frames, passages, f"{described.happened}{where}", described.title))
+        facts += said_facts(passages, described.said, place)
 
-    for thing in stretch.things if stretch else things_by_name(frames):
+    for thing in described.things if described else things_by_name(frames):
         shown = [frames[number - 1] for number in sorted(set(thing.photos)) if 0 < number <= len(frames)]
 
         if shown:
@@ -165,27 +167,31 @@ def stretch_facts(
     return [{**fact, "scene": scene} for fact in facts]
 
 
-def all_stretch_facts(conn, groups: list[tuple[list, list]], place: str | None, known: list[dict]) -> list[dict]:
+def facts_for_scenes(conn, groups: list[tuple[list, list]], place: str | None, known: list[dict]) -> list[dict]:
     """Ask about each scene in order, so each knows what earlier scenes in its rooms saw, and return all their facts."""
     facts = []
 
     for scene, (frames, passages) in enumerate(groups):
-        stretch, usage = summarise_stretch(frames, passages, relevant(known, frames, scene))
-        llm.log_cost(conn, "summary", SUMMARY_MODEL, usage)
-        facts += stretch_facts(frames, passages, place, stretch, known, scene)
+        described, costs = summarise_scene(frames, passages, relevant(known, frames, scene))
+
+        for step, usage in costs:
+            if usage is not None:
+                llm.log_cost(conn, step, SUMMARY_MODEL, usage)
+
+        facts += facts_for_scene(frames, passages, place, described, known, scene)
 
     return facts
 
 
-def save_world(conn, moment_id: str, facts: list[dict], known: list[dict], thing_vectors: list[str]) -> None:
-    """Store the moment's scenes, things and sightings, and point each fact at its scene and thing or person."""
-    db.forget_world(conn, moment_id)
+def save_world(conn, recording_id: str, facts: list[dict], known: list[dict], thing_vectors: list[str]) -> None:
+    """Store the recording's scenes, things and sightings, and point each fact at its scene and thing or person."""
+    db.forget_world(conn, recording_id)
 
-    scenes = {fact["scene"]: db.save_scene(conn, moment_id, fact) for fact in facts if fact["kind"] == "summary"}
+    scenes = {fact["scene"]: db.save_scene(conn, recording_id, fact) for fact in facts if fact["kind"] == "scene"}
     things = {item["label"]: db.new_thing(conn, item["name"], item["details"], *best_crop(item)) for item in known}
     db.save_thing_vectors(conn, {things[item["label"]]: vector for item, vector in zip(known, thing_vectors)})
     people = {
-        fact["person_id"]: db.person_entity(conn, fact["person_id"], fact["person_name"])
+        fact["person_id"]: db.person_thing(conn, fact["person_id"], fact["person_name"])
         for fact in facts
         if fact.get("person_id")
     }
@@ -223,15 +229,15 @@ def save_world(conn, moment_id: str, facts: list[dict], known: list[dict], thing
     db.save_sightings(conn, rows)
 
     for fact in facts:
-        fact["episode_id"] = scenes.get(fact.get("scene"))
-        fact["entity_id"] = things.get(fact.get("thing")) or people.get(fact.get("person_id"))
+        fact["event_id"] = scenes.get(fact.get("scene"))
+        fact["thing_id"] = things.get(fact.get("thing")) or people.get(fact.get("person_id"))
 
 
-def add_recording_fact(conn, moment_id: str, place: str | None) -> None:
+def add_recording_fact(conn, recording_id: str, place: str | None) -> None:
     """Store one fact for the whole recording: its title, overview, when it ran and for how long."""
-    title, overview = db.moment_overview(conn, moment_id)
-    started_at = db.moment_start_and_location(conn, moment_id)[0]
-    seconds = db.moment_length(conn, moment_id)
+    title, overview = db.recording_overview(conn, recording_id)
+    started_at = db.recording_start_and_location(conn, recording_id)[0]
+    seconds = db.recording_length(conn, recording_id)
     start = started_at.astimezone()
     end = start + timedelta(seconds=seconds)
     text = (
@@ -240,7 +246,7 @@ def add_recording_fact(conn, moment_id: str, place: str | None) -> None:
     )
     fact = {"kind": "recording", "at": started_at, "end_offset_seconds": seconds, "text": text, "title": title}
 
-    db.add_fact(conn, moment_id, fact, llm.embed(conn, [text], "embed")[0])
+    db.add_fact(conn, recording_id, fact, llm.embed(conn, [text], "embed")[0])
     conn.commit()
 
 
@@ -254,13 +260,13 @@ def count_kinds(facts: list[dict]) -> dict[str, int]:
     return counts
 
 
-def moment_stretches(conn, moment_id: str) -> tuple:
-    """Return a moment's place, frames, frame facts with their vectors, passages and stretches."""
-    _, lat, lon = db.moment_start_and_location(conn, moment_id)
+def scene_inputs(conn, recording_id: str) -> tuple:
+    """Return what a recording's scenes are made from: its place, frames, frame facts with their vectors, and passages."""
+    _, lat, lon = db.recording_start_and_location(conn, recording_id)
     place = place_for(lat, lon, db.gps_places(conn))
 
-    frames = db.captioned_frames(conn, moment_id)
-    passages = group_passages(db.transcript_lines(conn, moment_id))
+    frames = db.captioned_frames(conn, recording_id)
+    passages = group_passages(db.transcript_lines(conn, recording_id))
 
     frame_list = [frame_fact(frame, place) for frame in frames]
     frame_vectors = llm.embed(conn, [fact["text"] for fact in frame_list], "embed") if frame_list else []
@@ -268,30 +274,30 @@ def moment_stretches(conn, moment_id: str) -> tuple:
     return place, frames, frame_list, frame_vectors, passages
 
 
-def refresh_speech_facts(conn, moment_id: str) -> int:
-    """Write a moment's speech facts again from its transcript, so they show who spoke. Return how many there are."""
-    _, lat, lon = db.moment_start_and_location(conn, moment_id)
+def refresh_speech_facts(conn, recording_id: str) -> int:
+    """Write a recording's speech facts again from its transcript, so they show who spoke. Return how many there are."""
+    _, lat, lon = db.recording_start_and_location(conn, recording_id)
     place = place_for(lat, lon, db.gps_places(conn))
-    passages = group_passages(db.transcript_lines(conn, moment_id))
+    passages = group_passages(db.transcript_lines(conn, recording_id))
     scenes = dict(
-        conn.execute("select offset_seconds, episode_id from fact where moment_id = %s and kind = 'speech'", (moment_id,))
+        conn.execute("select offset_seconds, event_id from fact where recording_id = %s and kind = 'speech'", (recording_id,))
     )
     facts = [
-        {**speech_fact(passage, place, "speech", spoken(passage)), "episode_id": scenes.get(passage[0]["start"])}
+        {**speech_fact(passage, place, "speech", spoken(passage)), "event_id": scenes.get(passage[0]["start"])}
         for passage in passages
     ]
     vectors = llm.embed(conn, [fact["text"] for fact in facts], "embed") if facts else []
-    db.add_facts(conn, moment_id, "speech", facts, vectors)
+    db.add_facts(conn, recording_id, "speech", facts, vectors)
 
     return len(facts)
 
 
-def build_facts(conn, moment_id: str) -> dict[str, int]:
-    """Rebuild and embed every fact for a moment. Return how many of each kind were made."""
+def build_facts(conn, recording_id: str) -> dict[str, int]:
+    """Rebuild and embed every fact for a recording. Return how many of each kind were made."""
     llm.require_price(SUMMARY_MODEL)
 
-    place, frames, frame_list, frame_vectors, passages = moment_stretches(conn, moment_id)
-    groups = stretches(frames, [vector(text) for text in frame_vectors], passages)
+    place, frames, frame_list, frame_vectors, passages = scene_inputs(conn, recording_id)
+    groups = group_scenes(frames, [vector(text) for text in frame_vectors], passages)
 
     scene_of_frame = {frame["id"]: scene for scene, (members, _) in enumerate(groups) for frame in members}
     scene_of_passage = {id(passage): scene for scene, (_, heard) in enumerate(groups) for passage in heard}
@@ -304,7 +310,7 @@ def build_facts(conn, moment_id: str) -> dict[str, int]:
         {**speech_fact(passage, place, "speech", spoken(passage)), "scene": scene_of_passage.get(id(passage))}
         for passage in passages
     ]
-    rest += all_stretch_facts(conn, groups, place, known)
+    rest += facts_for_scenes(conn, groups, place, known)
     rest_vectors = llm.embed(conn, [fact["text"] for fact in rest], "embed") if rest else []
     thing_texts = [f"{item['name']}: {item['details'] or ''}" for item in known]
     thing_vectors = llm.embed(conn, thing_texts, "embed") if thing_texts else []
@@ -312,31 +318,31 @@ def build_facts(conn, moment_id: str) -> dict[str, int]:
     facts = frame_list + rest
 
     with conn.transaction():
-        db.lock_moment(conn, moment_id)
-        save_world(conn, moment_id, facts, known, thing_vectors)
-        db.replace_facts(conn, moment_id, facts, frame_vectors + rest_vectors)
+        db.lock_recording(conn, recording_id)
+        save_world(conn, recording_id, facts, known, thing_vectors)
+        db.replace_facts(conn, recording_id, facts, frame_vectors + rest_vectors)
 
-    place_things(conn, moment_id)
+    place_things(conn, recording_id)
     conn.commit()
-    link_moment(conn, moment_id)
-    changes = write_changes(conn, moment_id)
+    link_recording(conn, recording_id)
+    changes = write_changes(conn, recording_id)
 
-    for later in db.later_moments_seeing_again(conn, moment_id):
+    for later in db.later_recordings_seeing_again(conn, recording_id):
         write_changes(conn, later)
 
-    write_overview(conn, moment_id)
-    add_recording_fact(conn, moment_id, place)
-    grouped = write_activities(conn, moment_id, passages)
+    write_overview(conn, recording_id)
+    add_recording_fact(conn, recording_id, place)
+    grouped = write_activities(conn, recording_id, passages)
 
     return count_kinds(facts) | {"recording": 1, "change": changes} | grouped
 
 
-def print_stretches(conn, moment_id: str) -> None:
-    """Print the stretches a moment would get, how long each is and why each ended, without calling a model."""
-    _, frames, _, frame_vectors, passages = moment_stretches(conn, moment_id)
+def print_scenes(conn, recording_id: str) -> None:
+    """Print the scenes a recording would get, how long each is and why each ended, without calling a model."""
+    _, frames, _, frame_vectors, passages = scene_inputs(conn, recording_id)
     groups = group_frames(frames, [vector(text) for text in frame_vectors])
 
-    print(f"{moment_id}: {len(frames)} frames, {len(passages)} passages, {len(groups)} stretches")
+    print(f"{recording_id}: {len(frames)} frames, {len(passages)} passages, {len(groups)} scenes")
 
     for members, reason in groups:
         start, end = frames[members[0]]["offset_seconds"], frames[members[-1]]["offset_seconds"]
@@ -348,19 +354,19 @@ def print_stretches(conn, moment_id: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build and embed a moment's facts.")
-    parser.add_argument("moment_ids", nargs="+")
-    parser.add_argument("--stretches", action="store_true", help="only print the stretches each moment would get")
+    parser = argparse.ArgumentParser(description="Build and embed a recording's facts.")
+    parser.add_argument("recording_ids", nargs="+")
+    parser.add_argument("--scenes", action="store_true", help="only print the scenes each recording would get")
     args = parser.parse_args()
 
     with db.connect() as conn:
-        for moment_id in args.moment_ids:
-            if args.stretches:
-                print_stretches(conn, moment_id)
+        for recording_id in args.recording_ids:
+            if args.scenes:
+                print_scenes(conn, recording_id)
                 continue
 
-            counts = build_facts(conn, moment_id)
-            print(moment_id, "  ".join(f"{counts.get(kind, 0)} {kind}" for kind in KINDS))
+            counts = build_facts(conn, recording_id)
+            print(recording_id, "  ".join(f"{counts.get(kind, 0)} {kind}" for kind in KINDS))
 
         usd = db.step_cost(conn, "embed") + db.step_cost(conn, "summary")
 

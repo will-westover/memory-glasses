@@ -10,7 +10,7 @@ from server import db
 from server.ingest import glasses
 from server.shared import storage
 from server.evals import RUNS_DIR
-from server.api.shared import RECORDING_ID_PATTERN, Settings, SettingsChange, connection, current_settings
+from server.api.shared import UPLOAD_ID_PATTERN, Settings, SettingsChange, connection, current_settings
 
 router = APIRouter()
 
@@ -48,8 +48,8 @@ def stats(conn: psycopg.Connection = Depends(connection)) -> dict:
 def get_settings(
     x_recording: str | None = Header(default=None), conn: psycopg.Connection = Depends(connection)
 ) -> dict:
-    """Return the glasses settings, with a link for the first frame when the glasses say which recording is next."""
-    slot = glasses.upload_slot(x_recording) if x_recording and RECORDING_ID_PATTERN.match(x_recording) else {}
+    """Return the glasses settings, with a link for the first frame when the glasses say which glasses upload is next."""
+    slot = glasses.upload_slot(x_recording) if x_recording and UPLOAD_ID_PATTERN.match(x_recording) else {}
 
     return {**current_settings(conn).model_dump(), **slot}
 

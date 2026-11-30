@@ -1,4 +1,4 @@
-"""Slow work done away from requests: processing uploads and glasses recordings, reprocessing, rebuilding facts."""
+"""Slow work done away from requests: processing uploads and glasses uploads, reprocessing, rebuilding facts."""
 
 import json
 import os
@@ -54,16 +54,16 @@ def start_job(conn: psycopg.Connection, job_id) -> None:
         raise
 
 
-def process_ended_recordings() -> list[str]:
-    """Start processing every glasses recording that was ended, and return their names."""
+def process_ended_glasses_uploads() -> list[str]:
+    """Start processing every glasses upload that was ended, and return their names."""
     started = []
 
     with db.connect() as conn:
         rate = float(db.setting(conn, "frames_per_minute", FRAMES_PER_MINUTE))
 
-        for name in db.ended_recordings(conn):
-            job_id = db.new_job(conn, rate, {"kind": "glasses", "recording": name, "frames_per_minute": rate})
-            db.close_recording(conn, name, job_id)
+        for name in db.ended_glasses_uploads(conn):
+            job_id = db.new_job(conn, rate, {"kind": "glasses", "glasses_upload": name, "frames_per_minute": rate})
+            db.close_glasses_upload(conn, name, job_id)
 
             if job_id is not None:
                 try:
@@ -78,12 +78,12 @@ def process_ended_recordings() -> list[str]:
 
 
 def process_glasses(job_id, task: dict) -> None:
-    """Turn a stopped glasses recording into one video per stretch of wear and process each like any upload."""
-    folder = glasses.GLASSES_DIR / task["recording"]
+    """Turn a stopped glasses upload into one video per stretch of wear and process each like any upload."""
+    folder = glasses.GLASSES_DIR / task["glasses_upload"]
 
     try:
         with db.connect() as conn:
-            started = db.recording_start(conn, task["recording"])
+            started = db.glasses_upload_start(conn, task["glasses_upload"])
 
         videos = glasses.build_videos(folder, started)
     except Exception as error:
@@ -132,10 +132,10 @@ def process_video(job_id, video, extras: dict, frames_per_minute: float, place_i
 
         try:
             storage.fetch_folder(video.parent, videos=True)
-            moment_id = pipeline.process(
+            recording_id = pipeline.process(
                 video, frames_per_minute, extras, replace=True, place_id=place_id, source=source, on_step=report_step
             )
-            db.update_job(conn, job_id, status="ready", step=None, moment_id=moment_id)
+            db.update_job(conn, job_id, status="ready", step=None, recording_id=recording_id)
 
             if video.parent.parent == UPLOADS_DIR:
                 shutil.rmtree(video.parent, ignore_errors=True)
@@ -145,8 +145,8 @@ def process_video(job_id, video, extras: dict, frames_per_minute: float, place_i
             db.update_job(conn, job_id, status="failed", error=str(error))
 
 
-def reprocess_moment(job_id, moment_id: str, frames_per_minute: float) -> None:
-    """Rebuild a moment's frames at a new rate from its kept video, then caption only what's new."""
+def reprocess_recording(job_id, recording_id: str, frames_per_minute: float) -> None:
+    """Rebuild a recording's frames at a new rate from its kept video, then caption only what's new."""
     with db.connect() as conn:
 
         def report_step(name: str) -> None:
@@ -155,9 +155,9 @@ def reprocess_moment(job_id, moment_id: str, frames_per_minute: float) -> None:
 
         try:
             pipeline.process(
-                video_path(moment_id),
+                video_path(recording_id),
                 frames_per_minute,
-                current_extras(moment_id),
+                current_extras(recording_id),
                 replace=True,
                 reuse_frames=True,
                 on_step=report_step,
@@ -168,21 +168,21 @@ def reprocess_moment(job_id, moment_id: str, frames_per_minute: float) -> None:
             db.update_job(conn, job_id, status="failed", error=str(error))
 
 
-def start_rebuild(conn: psycopg.Connection, moment_ids: list[str]) -> None:
-    """Rebuild, in the background, the facts of moments whose people or rooms changed."""
-    if not moment_ids:
+def start_rebuild(conn: psycopg.Connection, recording_ids: list[str]) -> None:
+    """Rebuild, in the background, the facts of recordings whose people or rooms changed."""
+    if not recording_ids:
         return
 
-    job_id = db.new_job(conn, 0, {"kind": "facts", "moment_ids": list(moment_ids)})
+    job_id = db.new_job(conn, 0, {"kind": "facts", "recording_ids": list(recording_ids)})
     start_job(conn, job_id)
 
 
-def rebuild_facts(job_id, moment_ids: list[str]) -> None:
-    """Rebuild the facts of moments after a person's or room's name changed."""
+def rebuild_facts(job_id, recording_ids: list[str]) -> None:
+    """Rebuild the facts of recordings after a person's or room's name changed."""
     with db.connect() as conn:
         try:
-            for moment_id in moment_ids:
-                build_facts(conn, moment_id)
+            for recording_id in recording_ids:
+                build_facts(conn, recording_id)
 
             db.update_job(conn, job_id, status="ready")
         except Exception as error:

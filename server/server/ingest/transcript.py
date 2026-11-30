@@ -1,4 +1,4 @@
-"""Turn a moment's audio into timed lines of text, each with a voiceprint of who spoke."""
+"""Turn a recording's audio into timed lines of text, each with a voiceprint of who spoke."""
 
 import argparse
 import base64
@@ -71,7 +71,7 @@ def diarized(path: Path, samples: np.ndarray, model: str) -> tuple[list[Line], l
     audio = small_mp3(path)
 
     if len(audio) > UPLOAD_LIMIT_BYTES:
-        raise RuntimeError(f"{path.name} is too long to send in one request. Split the moment first.")
+        raise RuntimeError(f"{path.name} is too long to send in one request. Split the recording first.")
 
     response = llm.client().audio.transcriptions.create(
         model=model,
@@ -231,11 +231,11 @@ def print_report(lines: list[tuple], seconds: float, calls: list[Call], usd: flo
     print(f"{len(calls)} calls over {audio_seconds:.0f} s of audio. Cost: ${usd:.4f}.")
 
 
-def transcribe_moment(conn, moment_id: str, redo: bool = False) -> dict | None:
-    """Transcribe a moment's audio and store the lines. Return what it did, or None if there was nothing to do."""
-    audio_path = DATA_DIR / "moments" / moment_id / "audio.wav"
+def transcribe_recording(conn, recording_id: str, redo: bool = False) -> dict | None:
+    """Transcribe a recording's audio and store the lines. Return what it did, or None if there was nothing to do."""
+    audio_path = DATA_DIR / "moments" / recording_id / "audio.wav"
 
-    if storage.local_copy(audio_path) is None or (db.transcript(conn, moment_id) and not redo):
+    if storage.local_copy(audio_path) is None or (db.transcript(conn, recording_id) and not redo):
         return None
 
     llm.require_price(TRANSCRIBE_MODEL)
@@ -246,29 +246,29 @@ def transcribe_moment(conn, moment_id: str, redo: bool = False) -> dict | None:
     seconds = time.monotonic() - started
 
     with conn.transaction():
-        db.save_transcript(conn, moment_id, lines)
+        db.save_transcript(conn, recording_id, lines)
         usd = log_calls(conn, calls)
 
-    return {"lines": db.transcript(conn, moment_id), "seconds": seconds, "calls": calls, "usd": usd}
+    return {"lines": db.transcript(conn, recording_id), "seconds": seconds, "calls": calls, "usd": usd}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Transcribe a moment's audio.")
-    parser.add_argument("moment_id")
+    parser = argparse.ArgumentParser(description="Transcribe a recording's audio.")
+    parser.add_argument("recording_id")
     parser.add_argument("--redo", action="store_true", help="transcribe again even if a transcript exists")
     args = parser.parse_args()
 
-    audio_path = DATA_DIR / "moments" / args.moment_id / "audio.wav"
+    audio_path = DATA_DIR / "moments" / args.recording_id / "audio.wav"
 
     if storage.local_copy(audio_path) is None:
         print(f"error: no audio at {audio_path}", file=sys.stderr)
         return 1
 
     with db.connect() as conn:
-        result = transcribe_moment(conn, args.moment_id, args.redo)
+        result = transcribe_recording(conn, args.recording_id, args.redo)
 
     if result is None:
-        print("This moment already has a transcript. Pass --redo to transcribe it again.")
+        print("This recording already has a transcript. Pass --redo to transcribe it again.")
         return 0
 
     print_report(result["lines"], result["seconds"], result["calls"], result["usd"])

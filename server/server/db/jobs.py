@@ -5,10 +5,10 @@ from psycopg.types.json import Jsonb
 
 
 def new_job(conn: psycopg.Connection, frames_per_minute: float, task: dict | None = None, status: str = "processing"):
-    """Record a new processing job and what it should do, and return its id, or None if that recording has one."""
+    """Record a new processing job and what it should do, and return its id, or None if that glasses upload has one."""
     row = conn.execute(
         "insert into job (frames_per_minute, task, status) values (%s, %s, %s)"
-        " on conflict ((task ->> 'recording')) where task ->> 'recording' is not null do nothing returning id",
+        " on conflict ((task ->> 'glasses_upload')) where task ->> 'glasses_upload' is not null do nothing returning id",
         (frames_per_minute, Jsonb(task) if task else None, status),
     ).fetchone()
 
@@ -30,7 +30,7 @@ def job_status(conn: psycopg.Connection, job_id) -> str | None:
 
 
 def update_job(conn: psycopg.Connection, job_id, **fields) -> None:
-    """Change a job's status, step, moment or error."""
+    """Change a job's status, step, recording or error."""
     names = ", ".join(f"{name} = %({name})s" for name in fields)
     conn.execute(f"update job set {names} where id = %(id)s", {**fields, "id": job_id})
 
@@ -38,7 +38,7 @@ def update_job(conn: psycopg.Connection, job_id, **fields) -> None:
 def recent_jobs(conn: psycopg.Connection, limit: int = 20) -> list[dict]:
     """Return the most recent jobs, newest first."""
     rows = conn.execute(
-        "select id, received_at, status, step, moment_id, error from job"
+        "select id, received_at, status, step, recording_id, error from job"
         " where coalesce(task ->> 'kind', '') <> 'facts' order by received_at desc limit %s",
         (limit,),
     )
@@ -49,10 +49,10 @@ def recent_jobs(conn: psycopg.Connection, limit: int = 20) -> list[dict]:
             "received_at": received_at,
             "status": status,
             "step": step,
-            "moment_id": moment_id,
+            "moment_id": recording_id,
             "error": error,
         }
-        for job_id, received_at, status, step, moment_id, error in rows
+        for job_id, received_at, status, step, recording_id, error in rows
     ]
 
 

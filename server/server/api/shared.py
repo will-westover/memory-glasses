@@ -22,7 +22,7 @@ MAX_CLIP_SECONDS = 120
 EXTRA_FILES = {"poses": "poses.json", "mesh": "mesh.obj", "world_map": "world.map"}
 
 
-RECORDING_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,40}$")
+UPLOAD_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,40}$")
 
 
 MIN_DISPLAY_SCALE = 0.3
@@ -106,7 +106,7 @@ def clip_url(fact: dict, end: float | None) -> str | None:
 
     start = fact["offset_seconds"]
 
-    return f"/moments/{fact['moment_id']}/audio?start={start:.2f}&end={min(end, start + MAX_CLIP_SECONDS):.2f}"
+    return f"/moments/{fact['recording_id']}/audio?start={start:.2f}&end={min(end, start + MAX_CLIP_SECONDS):.2f}"
 
 
 def fact_json(fact: dict, details: dict | None = None) -> dict:
@@ -122,7 +122,7 @@ def fact_json(fact: dict, details: dict | None = None) -> dict:
         "id": fact["id"],
         "kind": fact["kind"],
         "at": fact["at"],
-        "moment_id": fact["moment_id"],
+        "moment_id": fact["recording_id"],
         "offset_seconds": fact["offset_seconds"],
         "end_seconds": end,
         "text": fact["text"],

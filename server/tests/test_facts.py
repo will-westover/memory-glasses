@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pytest
 
-from server.ingest.facts import frame_fact, said_facts, stretch_facts
-from server.ingest.scenes import Said, Stretch, Thing, group_frames, group_passages, stretches
+from server.ingest.facts import facts_for_scene, frame_fact, said_facts
+from server.ingest.scenes import Said, Scene, Thing, group_frames, group_passages, group_scenes
 
 ZONE = timezone(timedelta(hours=-7))
 EVENING = datetime(2026, 11, 10, 19, 54, tzinfo=ZONE)
@@ -44,7 +44,7 @@ def test_a_long_pause_starts_a_new_passage():
 
 
 def test_a_box_is_kept_inside_the_picture():
-    from server.db.moments import clean_box
+    from server.db.recordings import clean_box
 
     assert clean_box([0.9, -0.1, 0.5, 0.3]) == [0.9, 0.0, pytest.approx(0.1), 0.3]
     assert clean_box([0.1, 0.2]) is None
@@ -86,25 +86,25 @@ def test_a_passage_stops_before_it_gets_too_long():
     assert group_passages(lines) == [[lines[0]], [lines[1], lines[2]]]
 
 
-def test_frames_that_look_alike_in_one_room_are_one_stretch():
+def test_frames_that_look_alike_in_one_room_are_one_scene():
     frames = [frame(1, 0.0, room="Kitchen"), frame(2, 6.0, room="Kitchen"), frame(3, 12.0, room="Kitchen")]
 
     assert group_frames(frames, [ALIKE] * 3) == [([0, 1, 2], "end")]
 
 
-def test_a_stretch_ends_when_the_room_changes():
+def test_a_scene_ends_when_the_room_changes():
     frames = [frame(1, 0.0, room="Kitchen"), frame(2, 6.0, room="Hallway")]
 
     assert group_frames(frames, [ALIKE, ALIKE]) == [([0], "room changed"), ([1], "end")]
 
 
-def test_a_stretch_ends_after_a_long_gap():
+def test_a_scene_ends_after_a_long_gap():
     frames = [frame(1, 0.0), frame(2, 100.0)]
 
     assert group_frames(frames, [ALIKE, ALIKE]) == [([0], "gap"), ([1], "end")]
 
 
-def test_a_stretch_ends_when_it_gets_too_long():
+def test_a_scene_ends_when_it_gets_too_long():
     frames = [frame(index, index * 20.0) for index in range(8)]
 
     groups = group_frames(frames, [ALIKE] * 8)
@@ -113,7 +113,7 @@ def test_a_stretch_ends_when_it_gets_too_long():
     assert groups[0][1] == "length"
 
 
-def test_a_stretch_ends_when_the_photo_looks_different():
+def test_a_scene_ends_when_the_photo_looks_different():
     frames = [frame(1, 0.0), frame(2, 6.0), frame(3, 12.0)]
 
     assert group_frames(frames, [ALIKE, ALIKE, DIFFERENT]) == [([0, 1], "looks different"), ([2], "end")]
@@ -125,11 +125,11 @@ def test_one_odd_photo_does_not_split_a_scene():
     assert group_frames(frames, [ALIKE, ALIKE, DIFFERENT, ALIKE]) == [([0, 1, 2, 3], "end")]
 
 
-def test_speech_joins_the_stretch_it_starts_in():
+def test_speech_joins_the_scene_it_starts_in():
     frames = [frame(1, 0.0, room="Kitchen"), frame(2, 40.0, room="Hallway")]
     early, late = [line(-3, 2, "before the first photo")], [line(45, 50, "in the hallway")]
 
-    groups = stretches(frames, [ALIKE, ALIKE], [early, late])
+    groups = group_scenes(frames, [ALIKE, ALIKE], [early, late])
 
     assert groups == [([frames[0]], [early]), ([frames[1]], [late])]
 
@@ -137,15 +137,15 @@ def test_speech_joins_the_stretch_it_starts_in():
 def test_speech_without_photos_is_split_by_length():
     passages = [[line(0, 5, "one")], [line(60, 65, "two")], [line(130, 135, "three")]]
 
-    assert [len(heard) for _, heard in stretches([], [], passages)] == [2, 1]
+    assert [len(heard) for _, heard in group_scenes([], [], passages)] == [2, 1]
 
 
-def test_a_stretch_gives_each_thing_person_and_text_once():
+def test_a_scene_gives_each_thing_person_and_text_once():
     frames = [
         frame(1, 0.0, texts=[("EXIT", "sign")], people=["Friend 1"]),
         frame(2, 6.0, texts=[("EXIT", "sign")], people=["Friend 1", "Friend 2"]),
     ]
-    stretch = Stretch(
+    described = Scene(
         title="Coffee",
         happened="They make coffee. It is early.",
         things=[
@@ -163,13 +163,13 @@ def test_a_stretch_gives_each_thing_person_and_text_once():
         said=[],
     )
 
-    facts = stretch_facts(frames, [], "Home", stretch, [], 0)
+    facts = facts_for_scene(frames, [], "Home", described, [], 0)
     by_kind = {}
     for fact in facts:
         by_kind.setdefault(fact["kind"], []).append(fact)
 
-    assert by_kind["summary"][0]["title"] == "Coffee"
-    assert by_kind["summary"][0]["end_offset_seconds"] == 6.0
+    assert by_kind["scene"][0]["title"] == "Coffee"
+    assert by_kind["scene"][0]["end_offset_seconds"] == 6.0
     assert [fact["text"] for fact in by_kind["object"]] == [
         "edamame: in a bowl. bright green pods. At Home. They make coffee."
     ]
@@ -184,7 +184,7 @@ def test_a_stretch_gives_each_thing_person_and_text_once():
 def test_without_a_model_answer_objects_are_merged_by_name():
     frames = [frame(1, 0.0, objects=[("Mug", "on desk")]), frame(2, 6.0, objects=[("mug", "in hand")])]
 
-    facts = stretch_facts(frames, [], None, None, [], 0)
+    facts = facts_for_scene(frames, [], None, None, [], 0)
 
     assert [(fact["kind"], fact["frame_ids"]) for fact in facts] == [("object", [1, 2])]
 
@@ -197,10 +197,10 @@ def test_a_thing_seen_again_in_a_later_scene_stays_one_thing():
         thing = Thing(
             name="mug", where="on desk", details="blue", photos=[1], same_as=same_as, on_screen=False, objects=[]
         )
-        return Stretch(title="t", happened="Working.", things=[thing], said=[])
+        return Scene(title="t", happened="Working.", things=[thing], said=[])
 
-    stretch_facts([first], [], None, scene(first, None), known, 0)
-    stretch_facts([later], [], None, scene(later, "K1"), known, 1)
+    facts_for_scene([first], [], None, scene(first, None), known, 0)
+    facts_for_scene([later], [], None, scene(later, "K1"), known, 1)
 
     assert len(known) == 1
     assert [sighting[0]["id"] for sighting in known[0]["sightings"]] == [1, 2]

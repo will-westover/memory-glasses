@@ -1,7 +1,7 @@
 """Places (an apartment, a lecture hall) and the rooms inside them, for every frame.
 
 uv run python -m server.ingest.places list
-uv run python -m server.ingest.places label <moment id>
+uv run python -m server.ingest.places label <recording id>
 uv run python -m server.ingest.places rebuild
 """
 
@@ -28,34 +28,36 @@ PLACE_SEARCH_METRES = 150
 SAME_PLACE_SIMILARITY = 0.75
 TRAVEL_METRES = 30
 
-INSTRUCTIONS = """\
-You are given everything recorded in one moment by a person's camera: each frame's description, when it was taken,
-and where the camera stood (x and z in metres, in this moment's own map), plus what was said and, when there is one,
-the size of the place the phone's lidar scanned.
+PLACE_INSTRUCTIONS = """\
+You are given one recording from a person's camera: each frame's description, when it was taken, where the camera
+stood when known, what was said, and any note about a lidar scan. Name the whole place in a few words. List each
+room in one to three words the way the person would say it; name the room itself, never what was happening in it.
+When a room matches one of the known rooms, use that name exactly. A place can be a single room."""
 
-Work out which room the person was standing in for every frame. A frame describes what the camera saw, which can be
-another room seen through a doorway or a close-up of a screen, a page or a hand; judge from the neighbouring frames,
-the positions, the speech and the scan, not only from that one description. Frames taken close together in place
-and time are usually in the same room.
-
-Name each room in one to three words, the way the person would say it, such as "Kitchen" or "Desk";
-name the room itself, never what was happening in it. When a room matches one of the known rooms of
-this place, use that name exactly. A place can be a single room. Also name the whole place in a few words."""
+FRAME_ROOM_INSTRUCTIONS = """\
+You are given one recording's frames (descriptions, times, positions when known), what was said, and the rooms of
+this place. Say which room the person was standing in for every frame. A frame describes what the camera saw, which
+can be another room through a doorway or a close-up; judge from neighbouring frames, positions, speech and the
+rooms list, not only from that one description. Frames close in place and time are usually in the same room. Use
+only room names from the given list."""
 
 
 class RoomInfo(BaseModel):
-    name: str = Field(description="The room's name in one to three words, such as Kitchen")
+    name: str = Field(description="The room's name in one to three words")
     description: str = Field(description="One sentence on what makes this room recognisable")
 
 
 class FrameRoom(BaseModel):
     frame: int = Field(description="The frame's number")
-    room: str = Field(description="The name of the room the person was in, from rooms")
+    room: str = Field(description="The name of the room the person was in, from the rooms list")
 
 
-class Labels(BaseModel):
+class PlaceRooms(BaseModel):
     place: str = Field(description="The whole place in a few words")
     rooms: list[RoomInfo]
+
+
+class FrameRooms(BaseModel):
     frames: list[FrameRoom]
 
 
@@ -100,11 +102,11 @@ def smooth(frame_rooms: list[tuple], mapped_rooms: list[tuple], metres: float = 
     return smoothed
 
 
-def scan_note(moment_dir: Path) -> str | None:
-    """Describe how far the phone moved and how big the lidar scan is, if the moment has them."""
+def scan_note(recording_dir: Path) -> str | None:
+    """Describe how far the phone moved and how big the lidar scan is, if the recording has them."""
     notes = []
-    poses_file = moment_dir / "poses.json"
-    mesh_file = moment_dir / "mesh.obj"
+    poses_file = recording_dir / "poses.json"
+    mesh_file = recording_dir / "mesh.obj"
 
     if poses_file.is_file() and (poses := load_poses(poses_file)):
         x0, _, z0 = poses[0][1:4]
@@ -125,9 +127,9 @@ def scan_note(moment_dir: Path) -> str | None:
     return " ".join(notes) or None
 
 
-def moment_vector(conn, moment_id: str) -> np.ndarray | None:
-    """Embed a moment's frame descriptions and return their average direction."""
-    summaries = [frame["summary"] for frame in db.captioned_frames(conn, moment_id)]
+def recording_vector(conn, recording_id: str) -> np.ndarray | None:
+    """Embed a recording's frame descriptions and return their average direction."""
+    summaries = [frame["summary"] for frame in db.captioned_frames(conn, recording_id)]
 
     if not summaries:
         return None
@@ -147,9 +149,9 @@ def places_near(conn, lat, lon) -> list[dict]:
     ]
 
 
-def matching_place(conn, moment_id: str, lat, lon) -> int | None:
-    """Return the nearby place whose frames look most like this moment's, if they look alike enough."""
-    vector = moment_vector(conn, moment_id)
+def matching_place(conn, recording_id: str, lat, lon) -> int | None:
+    """Return the nearby place whose frames look most like this recording's, if they look alike enough."""
+    vector = recording_vector(conn, recording_id)
 
     if vector is None:
         return None
@@ -175,23 +177,23 @@ def keep_map(place_id: int, world_map: Path) -> str:
     return f"places/{place_id}.map"
 
 
-def assign_place(conn, moment_id: str, moment_dir: Path, recognised_place_id: int | None) -> int | None:
-    """Put a moment at a place: the one the phone recognised, one that looks the same, or a new one."""
-    storage.fetch_folder(moment_dir)
-    world_map = moment_dir / "world.map"
-    poses_file = moment_dir / "poses.json"
+def assign_place(conn, recording_id: str, recording_dir: Path, recognised_place_id: int | None) -> int | None:
+    """Put a recording at a place: the one the phone recognised, one that looks the same, or a new one."""
+    storage.fetch_folder(recording_dir)
+    world_map = recording_dir / "world.map"
+    poses_file = recording_dir / "poses.json"
     has_map = world_map.is_file() and not (poses_file.is_file() and travelled(load_poses(poses_file)))
-    _, lat, lon = db.moment_start_and_location(conn, moment_id)
+    _, lat, lon = db.recording_start_and_location(conn, recording_id)
 
     if recognised_place_id is not None:
         map_path = keep_map(recognised_place_id, world_map) if has_map else None
         db.save_place(conn, recognised_place_id, map_path, lat, lon)
-        db.set_moment_place(conn, moment_id, recognised_place_id, has_map)
+        db.set_recording_place(conn, recording_id, recognised_place_id, has_map)
         return recognised_place_id
 
-    place_id = matching_place(conn, moment_id, lat, lon)
+    place_id = matching_place(conn, recording_id, lat, lon)
 
-    if place_id is None and not db.captioned_frames(conn, moment_id):
+    if place_id is None and not db.captioned_frames(conn, recording_id):
         return None
 
     if place_id is None:
@@ -202,7 +204,7 @@ def assign_place(conn, moment_id: str, moment_dir: Path, recognised_place_id: in
     if map_is_new:
         db.save_place(conn, place_id, keep_map(place_id, world_map), lat, lon)
 
-    db.set_moment_place(conn, moment_id, place_id, map_is_new)
+    db.set_recording_place(conn, recording_id, place_id, map_is_new)
 
     return place_id
 
@@ -222,55 +224,81 @@ def describe_frames(frames: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def ask_for_labels(conn, moment_id: str, frames: list[dict], known: list[dict]) -> Labels | None:
-    """Ask a model which room every frame was taken in."""
-    said = "\n".join(f"{line['start']:.0f} s: {line['text']}" for line in db.transcript_lines(conn, moment_id))
+def recording_context(conn, recording_id: str, frames: list[dict], known: list[dict]) -> str:
+    """Return the shared text about a recording used by the place and room calls."""
+    said = "\n".join(f"{line['start']:.0f} s: {line['text']}" for line in db.transcript_lines(conn, recording_id))
     known_rooms = "\n".join(
         f"- {room['name']}: {room['description'] or ''} Seen there: " + " | ".join(db.room_examples(conn, room["id"]))
         for room in known
     )
-    scan = scan_note(MOMENTS_DIR / moment_id)
+    scan = scan_note(MOMENTS_DIR / recording_id)
 
-    prompt = (
+    return (
         f"Known rooms of this place:\n{known_rooms or '(none yet)'}\n\n"
         f"Scan: {scan or 'no lidar scan'}\n\n"
         f"What was said:\n{said or '(nothing)'}\n\n"
         f"Frames:\n{describe_frames(frames)}"
     )
 
+
+def ask_place_rooms(conn, context: str) -> PlaceRooms | None:
+    """Ask a model to name the place and list its rooms."""
     llm.require_price(SUMMARY_MODEL)
     response = llm.client().responses.parse(
         model=SUMMARY_MODEL,
-        instructions=INSTRUCTIONS,
-        input=prompt,
-        text_format=Labels,
+        instructions=PLACE_INSTRUCTIONS,
+        input=context,
+        text_format=PlaceRooms,
         reasoning={"effort": "medium"},
     )
-    llm.log_cost(conn, "rooms", SUMMARY_MODEL, response.usage)
+    llm.log_cost(conn, "place-rooms", SUMMARY_MODEL, response.usage)
 
     return response.output_parsed
 
 
-def label_rooms(conn, moment_id: str) -> dict[str, int]:
-    """Decide the room of every frame in a moment, name the place if it has no name, and return frames per room."""
-    storage.fetch_folder(MOMENTS_DIR / moment_id)
-    place = db.moment_place(conn, moment_id)
-    frames = db.captioned_frames(conn, moment_id)
+def ask_frame_rooms(conn, context: str, rooms: list[RoomInfo]) -> FrameRooms | None:
+    """Ask a model which listed room each frame was taken in."""
+    room_list = "\n".join(f"- {room.name}: {room.description}" for room in rooms)
+    prompt = f"{context}\n\nRooms to choose from:\n{room_list or '(none)'}"
+    llm.require_price(SUMMARY_MODEL)
+    response = llm.client().responses.parse(
+        model=SUMMARY_MODEL,
+        instructions=FRAME_ROOM_INSTRUCTIONS,
+        input=prompt,
+        text_format=FrameRooms,
+        reasoning={"effort": "medium"},
+    )
+    llm.log_cost(conn, "frame-rooms", SUMMARY_MODEL, response.usage)
+
+    return response.output_parsed
+
+
+def label_rooms(conn, recording_id: str) -> dict[str, int]:
+    """Decide the room of every frame in a recording, name the place if it has no name, and return frames per room."""
+    storage.fetch_folder(MOMENTS_DIR / recording_id)
+    place = db.recording_place(conn, recording_id)
+    frames = db.captioned_frames(conn, recording_id)
 
     if place is None or not frames:
         return {}
 
-    labels = ask_for_labels(conn, moment_id, frames, db.place_rooms(conn, place["id"]))
+    context = recording_context(conn, recording_id, frames, db.place_rooms(conn, place["id"]))
+    place_rooms = ask_place_rooms(conn, context)
 
-    if labels is None:
+    if place_rooms is None or not place_rooms.rooms:
         return {}
 
     if not place["name"]:
-        db.name_place(conn, place["id"], capitalised(labels.place), by_user=False)
+        db.name_place(conn, place["id"], capitalised(place_rooms.place), by_user=False)
 
-    descriptions = {room.name.strip().lower(): room.description for room in labels.rooms}
+    frame_rooms = ask_frame_rooms(conn, context, place_rooms.rooms)
+
+    if frame_rooms is None:
+        return {}
+
+    descriptions = {room.name.strip().lower(): room.description for room in place_rooms.rooms}
     room_by_frame_number = {
-        item.frame: capitalised(item.room) for item in labels.frames if 0 <= item.frame < len(frames)
+        item.frame: capitalised(item.room) for item in frame_rooms.frames if 0 <= item.frame < len(frames)
     }
     room_ids = {
         name.lower(): db.save_room(conn, place["id"], name, descriptions.get(name.lower()))
@@ -284,10 +312,10 @@ def label_rooms(conn, moment_id: str) -> dict[str, int]:
             x, z = (frame["position"][0], frame["position"][2]) if frame["position"] else (None, None)
             labelled_frames.append((frame["id"], x, z, room_ids[room_by_frame_number[number].lower()]))
 
-    mapped_rooms = db.mapped_frames(conn, place["id"], moment_id) if place["in_map"] else []
+    mapped_rooms = db.mapped_frames(conn, place["id"], recording_id) if place["in_map"] else []
     room_by_frame = smooth(labelled_frames, mapped_rooms)
 
-    db.set_frame_rooms(conn, moment_id, room_by_frame)
+    db.set_frame_rooms(conn, recording_id, room_by_frame)
     db.drop_unused_rooms_and_places(conn)
 
     room_names = {room_id: name for name, room_id in room_ids.items()}
@@ -296,38 +324,38 @@ def label_rooms(conn, moment_id: str) -> dict[str, int]:
 
 
 def rebuild(conn) -> None:
-    """Put every moment at a place again, oldest first, as if each had just been recorded, and relabel its rooms."""
+    """Put every recording at a place again, oldest first, as if each had just been recorded, and relabel its rooms."""
     db.forget_unnamed_places(conn)
     conn.commit()
 
-    for moment_id in db.moment_ids_oldest_first(conn):
-        place_id = assign_place(conn, moment_id, MOMENTS_DIR / moment_id, None)
-        counts = label_rooms(conn, moment_id)
-        build_facts(conn, moment_id)
+    for recording_id in db.recording_ids_oldest_first(conn):
+        place_id = assign_place(conn, recording_id, MOMENTS_DIR / recording_id, None)
+        counts = label_rooms(conn, recording_id)
+        build_facts(conn, recording_id)
         conn.commit()
 
-        print(f"{moment_id}: place {place_id}, rooms {counts}")
+        print(f"{recording_id}: place {place_id}, rooms {counts}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="See and rebuild places and the rooms of every frame.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list places and their rooms")
-    label = commands.add_parser("label", help="label the rooms of one moment again")
-    label.add_argument("moment_id")
-    commands.add_parser("rebuild", help="put every moment at a place again and relabel all rooms")
+    label = commands.add_parser("label", help="label the rooms of one recording again")
+    label.add_argument("recording_id")
+    commands.add_parser("rebuild", help="put every recording at a place again and relabel all rooms")
     args = parser.parse_args()
 
     with db.connect() as conn:
         if args.command == "list":
             for place in db.list_places(conn):
                 print(
-                    f"{place['id']}: {place['name'] or '(unnamed)'}, {place['moments']} moments, "
+                    f"{place['id']}: {place['name'] or '(unnamed)'}, {place['moments']} recordings, "
                     f"{'map' if place['has_map'] else 'no map'}: {', '.join(place['rooms'])}"
                 )
         elif args.command == "label":
-            print(label_rooms(conn, args.moment_id))
-            build_facts(conn, args.moment_id)
+            print(label_rooms(conn, args.recording_id))
+            build_facts(conn, args.recording_id)
             conn.commit()
         else:
             rebuild(conn)

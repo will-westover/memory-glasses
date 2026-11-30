@@ -31,13 +31,13 @@ def spoken_time(at: datetime | str | None) -> str:
 
 def recording_note(fact: dict) -> str:
     """Name the recording a fact comes from, with when it ran, so facts from different recordings stay apart."""
-    if not fact.get("moment_start") or fact["kind"] == "recording":
+    if not fact.get("recording_start") or fact["kind"] == "recording":
         return ""
 
-    start = fact["moment_start"].astimezone()
-    end = start + timedelta(seconds=fact["moment_seconds"])
+    start = fact["recording_start"].astimezone()
+    end = start + timedelta(seconds=fact["recording_seconds"])
 
-    return f'  [recording "{fact.get("moment_title") or "untitled"}", {start:%H:%M}-{end:%H:%M}]'
+    return f'  [recording "{fact.get("recording_title") or "untitled"}", {start:%H:%M}-{end:%H:%M}]'
 
 
 def fact_line(fact: dict) -> str:
@@ -66,7 +66,7 @@ def fact_record(fact: dict) -> dict:
         "id": fact["id"],
         "kind": fact["kind"],
         "at": fact["at"].isoformat(),
-        "moment_id": fact["moment_id"],
+        "moment_id": fact["recording_id"],
         "offset_seconds": fact["offset_seconds"],
         "end_offset_seconds": fact.get("end_offset_seconds"),
         "text": fact["text"],

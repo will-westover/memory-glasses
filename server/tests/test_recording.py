@@ -46,9 +46,9 @@ def test_two_scenes_become_two_frames(tmp_path):
     video = tmp_path / "walk.mp4"
     make_video(video)
 
-    moment_dir = ingest(video, data_dir=tmp_path / "data")
+    recording_dir = ingest(video, data_dir=tmp_path / "data")
 
-    manifest = json.loads((moment_dir / "manifest.json").read_text())
+    manifest = json.loads((recording_dir / "manifest.json").read_text())
     assert manifest["frames_sampled"] == 8
     assert manifest["frames_kept"] == 2
     assert manifest["frames_blurry"] == 0
@@ -57,9 +57,9 @@ def test_two_scenes_become_two_frames(tmp_path):
     assert 0 <= first < 2 and 8 <= second < 10
     assert (manifest["lat"], manifest["lon"]) == (40.2518, -111.6493)
 
-    on_disk = sorted(path.name for path in (moment_dir / "frames").glob("*.jpg"))
+    on_disk = sorted(path.name for path in (recording_dir / "frames").glob("*.jpg"))
     assert on_disk == [Path(frame["file"]).name for frame in manifest["frames"]]
-    assert (moment_dir / "audio.wav").stat().st_size > 0
+    assert (recording_dir / "audio.wav").stat().st_size > 0
 
 
 def test_frames_are_named_by_their_time_so_a_new_rate_finds_the_same_names():
@@ -94,17 +94,17 @@ def test_extra_files_and_the_source_are_kept(tmp_path):
     poses = tmp_path / "poses.json"
     poses.write_text(json.dumps({"poses": [[t / 10, t / 10, 1.5, 0.0, 0.0] for t in range(170)]}))
 
-    moment_dir = ingest(video, data_dir=tmp_path / "data", extras={"poses.json": poses}, source="iphone")
+    recording_dir = ingest(video, data_dir=tmp_path / "data", extras={"poses.json": poses}, source="iphone")
 
-    manifest = json.loads((moment_dir / "manifest.json").read_text())
+    manifest = json.loads((recording_dir / "manifest.json").read_text())
     assert manifest["source"] == "iphone"
     assert manifest["extras"] == ["poses.json"]
-    assert (moment_dir / "poses.json").is_file()
+    assert (recording_dir / "poses.json").is_file()
     assert all(frame["position"] for frame in manifest["frames"])
 
 
 def test_a_frame_keeps_its_position_and_any_camera_view():
-    from server.db.moments import frame_position
+    from server.db.recordings import frame_position
 
     camera = [1.0] * 22
 

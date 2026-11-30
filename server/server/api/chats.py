@@ -1,4 +1,4 @@
-"""Conversations: asking, streaming answers, suggestions and search."""
+"""Chats: asking, streaming answers, suggestions and search."""
 
 import json
 from datetime import datetime
@@ -64,42 +64,40 @@ def turns_json(conn: psycopg.Connection, turns: list[dict]) -> list[dict]:
     return [turn_json(turn, details) for turn in turns]
 
 
-CONVERSATIONS_PAGE = 50
+CHATS_PAGE = 50
 
 
 @router.get("/conversations")
-def conversations(
+def list_chats(
     q: str | None = None,
     before: datetime | None = None,
-    limit: int = Query(CONVERSATIONS_PAGE, ge=1, le=500),
+    limit: int = Query(CHATS_PAGE, ge=1, le=500),
     conn: psycopg.Connection = Depends(connection),
 ) -> list[dict]:
-    """List conversations newest first, a page at a time; only those whose title or messages mention `q` if given."""
-    return db.conversations(conn, q.strip() if q and q.strip() else None, before, limit)
+    """List chats newest first, a page at a time; only those whose title or messages mention `q` if given."""
+    return db.list_chats(conn, q.strip() if q and q.strip() else None, before, limit)
 
 
 @router.post("/conversations")
-def start_conversation(conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Start an empty conversation."""
-    return {"id": db.new_conversation(conn), "turns": []}
+def start_chat(conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Start an empty chat."""
+    return {"id": db.new_chat(conn), "turns": []}
 
 
-@router.get("/conversations/{conversation_id}")
-def conversation(conversation_id: UUID, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return one conversation with every question, answer and source."""
-    turns = db.conversation_turns(conn, conversation_id)
+@router.get("/conversations/{chat_id}")
+def chat_page(chat_id: UUID, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Return one chat with every question, answer and source."""
+    turns = db.chat_turns(conn, chat_id)
 
     if turns is None:
         raise HTTPException(404, "no such conversation")
 
-    return {"id": conversation_id, "turns": turns_json(conn, turns)}
+    return {"id": chat_id, "turns": turns_json(conn, turns)}
 
 
-def question_context(
-    conn: psycopg.Connection, conversation_id: UUID, body: ChatQuestion
-) -> tuple[list, dict | None, dict]:
-    """Return the conversation so far, the frame asked about, and the question as a message to store."""
-    turns = db.conversation_turns(conn, conversation_id)
+def question_context(conn: psycopg.Connection, chat_id: UUID, body: ChatQuestion) -> tuple[list, dict | None, dict]:
+    """Return the chat so far, the frame asked about, and the question as a message to store."""
+    turns = db.chat_turns(conn, chat_id)
 
     if turns is None:
         raise HTTPException(404, "no such conversation")
@@ -125,27 +123,25 @@ def failure_messages(error: Exception) -> list[dict]:
     ]
 
 
-def save_turn(conn: psycopg.Connection, conversation_id: UUID, messages: list[dict]) -> dict:
+def save_turn(conn: psycopg.Connection, chat_id: UUID, messages: list[dict]) -> dict:
     """Store a question and what followed it, and return that turn as the app reads it."""
-    turn_id = db.save_messages(conn, conversation_id, messages)
-    turn = next(turn for turn in db.conversation_turns(conn, conversation_id) if turn["id"] == turn_id)
+    turn_id = db.save_messages(conn, chat_id, messages)
+    turn = next(turn for turn in db.chat_turns(conn, chat_id) if turn["id"] == turn_id)
 
     return turns_json(conn, [turn])[0]
 
 
-def give_title(conversation_id: UUID, question: str, answer: str | None) -> None:
-    """Name a conversation from its first question and answer, if it has no title yet."""
+def give_title(chat_id: UUID, question: str, answer: str | None) -> None:
+    """Name a chat from its first question and answer, if it has no title yet."""
     with db.pool().connection() as conn:
-        if db.conversation_title(conn, conversation_id) is None:
-            db.set_title(conn, conversation_id, chat.make_title(conn, question, answer or "(no answer)"))
+        if db.chat_title(conn, chat_id) is None:
+            db.set_title(conn, chat_id, chat.make_title(conn, question, answer or "(no answer)"))
 
 
-@router.post("/conversations/{conversation_id}/ask")
-def ask_in_conversation(
-    conversation_id: UUID, body: ChatQuestion, conn: psycopg.Connection = Depends(connection)
-) -> dict:
-    """Answer a question using the conversation so far, and store both."""
-    history, frame, question_message = question_context(conn, conversation_id, body)
+@router.post("/conversations/{chat_id}/ask")
+def ask_in_chat(chat_id: UUID, body: ChatQuestion, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Answer a question using the chat so far, and store both."""
+    history, frame, question_message = question_context(conn, chat_id, body)
 
     try:
         replies = ask_agent(conn, body.question, history=history, frame=frame)["messages"]
@@ -153,9 +149,9 @@ def ask_in_conversation(
         conn.rollback()
         replies = failure_messages(error)
 
-    turn = save_turn(conn, conversation_id, [question_message, *replies])
+    turn = save_turn(conn, chat_id, [question_message, *replies])
     conn.commit()
-    give_title(conversation_id, body.question, (turn["answer"] or {}).get("answer"))
+    give_title(chat_id, body.question, (turn["answer"] or {}).get("answer"))
 
     return turn
 
@@ -165,7 +161,7 @@ def sse_event(name: str, data: dict) -> str:
     return f"event: {name}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
-def answer_stream(conversation_id: UUID, body: ChatQuestion, history: list, frame: dict | None, question_message: dict):
+def answer_stream(chat_id: UUID, body: ChatQuestion, history: list, frame: dict | None, question_message: dict):
     """Yield each step and piece of the answer as server-sent events, then store the turn and send it."""
     with db.pool().connection() as conn:
         replies = None
@@ -186,52 +182,50 @@ def answer_stream(conversation_id: UUID, body: ChatQuestion, history: list, fram
                 replies = failure_messages(error)
                 yield sse_event("error", {"message": f"The answer failed: {error}"})
 
-            turn = save_turn(conn, conversation_id, [question_message, *replies])
+            turn = save_turn(conn, chat_id, [question_message, *replies])
             conn.commit()
             yield sse_event("done", jsonable_encoder(turn))
         except GeneratorExit:
             if turn is None and replies is not None:
-                turn = save_turn(conn, conversation_id, [question_message, *replies])
+                turn = save_turn(conn, chat_id, [question_message, *replies])
                 conn.commit()
-                give_title(conversation_id, body.question, (turn["answer"] or {}).get("answer"))
+                give_title(chat_id, body.question, (turn["answer"] or {}).get("answer"))
 
             raise
 
-    give_title(conversation_id, body.question, (turn["answer"] or {}).get("answer"))
+    give_title(chat_id, body.question, (turn["answer"] or {}).get("answer"))
 
 
-@router.post("/conversations/{conversation_id}/ask/stream")
-def ask_stream(
-    conversation_id: UUID, body: ChatQuestion, conn: psycopg.Connection = Depends(connection)
-) -> StreamingResponse:
+@router.post("/conversations/{chat_id}/ask/stream")
+def ask_stream(chat_id: UUID, body: ChatQuestion, conn: psycopg.Connection = Depends(connection)) -> StreamingResponse:
     """Answer a question as server-sent events: each step, the answer as it is written, then the stored turn."""
-    history, frame, question_message = question_context(conn, conversation_id, body)
+    history, frame, question_message = question_context(conn, chat_id, body)
 
     return StreamingResponse(
-        answer_stream(conversation_id, body, history, frame, question_message),
+        answer_stream(chat_id, body, history, frame, question_message),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
 
 
-SUGGESTIONS_CACHE: dict = {"moment": None, "questions": []}
+SUGGESTIONS_CACHE: dict = {"recording": None, "questions": []}
 
 
 @router.get("/suggestions")
 def suggestions(conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return questions to suggest, written from the newest records and kept until a new moment arrives."""
-    latest = db.latest_moment_id(conn)
+    """Return questions to suggest, written from the newest records and kept until a new recording arrives."""
+    latest = db.latest_recording_id(conn)
 
-    if latest != SUGGESTIONS_CACHE["moment"] or not SUGGESTIONS_CACHE["questions"]:
-        SUGGESTIONS_CACHE.update(moment=latest, questions=chat.suggest(conn))
+    if latest != SUGGESTIONS_CACHE["recording"] or not SUGGESTIONS_CACHE["questions"]:
+        SUGGESTIONS_CACHE.update(recording=latest, questions=chat.suggest(conn))
 
     return {"questions": SUGGESTIONS_CACHE["questions"]}
 
 
-@router.delete("/conversations/{conversation_id}")
-def delete_conversation(conversation_id: UUID, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Delete a conversation."""
-    if not db.delete_conversation(conn, conversation_id):
+@router.delete("/conversations/{chat_id}")
+def delete_chat(chat_id: UUID, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Delete a chat."""
+    if not db.delete_chat(conn, chat_id):
         raise HTTPException(404, "no such conversation")
 
-    return {"deleted": str(conversation_id)}
+    return {"deleted": str(chat_id)}

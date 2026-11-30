@@ -13,17 +13,17 @@ from server.agent.when import question_window
 PLAIN_RESULTS = 10
 
 
-def ask_plain(conn, question: str, model: str = AGENT_MODEL, moments: list[str] | None = None) -> dict:
+def ask_plain(conn, question: str, model: str = AGENT_MODEL, recordings: list[str] | None = None) -> dict:
     """Answer a question from one search and one model call."""
     llm.require_price(model)
     started = time.monotonic()
 
     window, when_usd = question_window(conn, question)
-    facts = search_within(conn, question, PLAIN_RESULTS, window, moments)
+    facts = search_within(conn, question, PLAIN_RESULTS, window, recordings)
 
     response = llm.client().responses.parse(
         model=model,
-        instructions=instructions(conn, PLAIN_NOTES, moments),
+        instructions=instructions(conn, PLAIN_NOTES, recordings),
         input=f"Question: {question}\n\nFacts:\n{fact_lines(facts)}",
         text_format=Answer,
         reasoning={"effort": "low"},

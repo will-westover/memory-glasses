@@ -51,7 +51,7 @@ class Grade(BaseModel):
 
 
 def load_questions() -> list[dict]:
-    """Return the test questions from every question file that exists, each with the moments its file is about."""
+    """Return the test questions from every question file that exists, each with the recordings its file is about."""
     questions = []
 
     for path in QUESTION_FILES:
@@ -60,9 +60,9 @@ def load_questions() -> list[dict]:
 
         loaded = json.loads(path.read_text())
         listed = loaded if isinstance(loaded, list) else loaded["questions"]
-        moments = None if isinstance(loaded, list) else loaded.get("moments")
+        recordings = None if isinstance(loaded, list) else loaded.get("moments")
 
-        questions += [{"kind": "other", "set": "dev", "moments": moments, **question} for question in listed]
+        questions += [{"kind": "other", "set": "dev", "moments": recordings, **question} for question in listed]
 
     return questions
 
@@ -117,7 +117,7 @@ def grade(conn, question: dict, result: dict) -> Grade:
 
 def run_question(conn, question: dict, mode: str, model: str) -> dict:
     """Answer one question in one mode and return the graded result."""
-    result = MODES[mode](conn, question["question"], model, moments=question["moments"])
+    result = MODES[mode](conn, question["question"], model, recordings=question["moments"])
     graded = grade(conn, question, result)
     evidence = question.get("evidence")
     photos = question.get("photos")

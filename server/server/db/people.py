@@ -3,16 +3,16 @@
 import psycopg
 
 
-def frame_images(conn: psycopg.Connection, moment_id: str) -> list[tuple]:
-    """Return (frame id, image path) for every frame of a moment, oldest first."""
+def frame_images(conn: psycopg.Connection, recording_id: str) -> list[tuple]:
+    """Return (frame id, image path) for every frame of a recording, oldest first."""
     return conn.execute(
-        "select id, image_path from frame where moment_id = %s order by captured_at", (moment_id,)
+        "select id, image_path from frame where recording_id = %s order by captured_at", (recording_id,)
     ).fetchall()
 
 
-def clear_faces(conn: psycopg.Connection, moment_id: str) -> None:
-    """Delete the faces found in a moment's frames."""
-    conn.execute("delete from face where frame_id in (select id from frame where moment_id = %s)", (moment_id,))
+def clear_faces(conn: psycopg.Connection, recording_id: str) -> None:
+    """Delete the faces found in a recording's frames."""
+    conn.execute("delete from face where frame_id in (select id from frame where recording_id = %s)", (recording_id,))
 
 
 def person_embedding_sums(conn: psycopg.Connection) -> dict:
@@ -58,7 +58,7 @@ def list_people(
         "       (select f2.id from face f2 where f2.person_id = p.id order by f2.w * f2.h * f2.score desc limit 1)"
         "  from person p join face f on f.person_id = p.id join frame fr on fr.id = f.frame_id"
         " where %(id)s::bigint is null or p.id = %(id)s::bigint"
-        " group by p.id having %(passers_by)s or p.name is not null or count(distinct fr.moment_id) > 1"
+        " group by p.id having %(passers_by)s or p.name is not null or count(distinct fr.recording_id) > 1"
         " order by count(f.id) desc, p.id limit %(limit)s offset %(offset)s",
         {"id": person_id, "limit": limit, "offset": offset, "passers_by": passers_by},
     )
@@ -69,15 +69,15 @@ def list_people(
     ]
 
 
-def person_moments(conn: psycopg.Connection, person_id: int) -> list[str]:
-    """Return the moments a person appears in or is heard in."""
+def person_recording_ids(conn: psycopg.Connection, person_id: int) -> list[str]:
+    """Return the recordings a person appears in or is heard in."""
     rows = conn.execute(
-        "select fr.moment_id from face f join frame fr on fr.id = f.frame_id where f.person_id = %(id)s"
-        " union select moment_id from audio_segment where person_id = %(id)s",
+        "select fr.recording_id from face f join frame fr on fr.id = f.frame_id where f.person_id = %(id)s"
+        " union select recording_id from speech_line where person_id = %(id)s",
         {"id": person_id},
     )
 
-    return [moment_id for (moment_id,) in rows]
+    return [recording_id for (recording_id,) in rows]
 
 
 def person_name(conn: psycopg.Connection, person_id: int) -> tuple[bool, str | None]:
@@ -93,10 +93,10 @@ def name_person(conn: psycopg.Connection, person_id: int, name: str | None) -> b
 
 
 def merge_people(conn: psycopg.Connection, person_id: int, into: int) -> None:
-    """Move every face and speaker segment of one person to another, then delete the first."""
+    """Move every face and speech line of one person to another, then delete the first."""
     with conn.transaction():
         conn.execute("update face set person_id = %s where person_id = %s", (into, person_id))
-        conn.execute("update audio_segment set person_id = %s where person_id = %s", (into, person_id))
+        conn.execute("update speech_line set person_id = %s where person_id = %s", (into, person_id))
         conn.execute(
             "update person set name = coalesce(name, (select name from person where id = %s)) where id = %s",
             (person_id, into),
@@ -120,34 +120,34 @@ def face_crop(conn: psycopg.Connection, face_id: int) -> tuple | None:
 def person_photos(conn: psycopg.Connection, person_id: int) -> list[dict]:
     """Return the clearest photo of a person from each scene they are in, newest first."""
     rows = conn.execute(
-        "select distinct on (coalesce(s.episode_id::text, fr.moment_id)) fr.id, fr.image_path, fr.captured_at,"
-        "       fr.moment_id, extract(epoch from fr.captured_at - m.started_at)"
-        "  from face f join frame fr on fr.id = f.frame_id join moment m on m.id = fr.moment_id"
+        "select distinct on (coalesce(s.event_id::text, fr.recording_id)) fr.id, fr.image_path, fr.captured_at,"
+        "       fr.recording_id, extract(epoch from fr.captured_at - m.started_at)"
+        "  from face f join frame fr on fr.id = f.frame_id join recording m on m.id = fr.recording_id"
         "  left join sighting s on s.frame_id = fr.id"
-        "   and s.entity_id = (select id from entity where person_id = %(person)s)"
+        "   and s.thing_id = (select id from thing where person_id = %(person)s)"
         " where f.person_id = %(person)s"
-        " order by coalesce(s.episode_id::text, fr.moment_id), f.w * f.h * f.score desc",
+        " order by coalesce(s.event_id::text, fr.recording_id), f.w * f.h * f.score desc",
         {"person": person_id},
     )
     photos = [
-        {"id": frame_id, "image_path": path, "at": at, "moment_id": moment_id, "offset_seconds": float(offset)}
-        for frame_id, path, at, moment_id, offset in rows
+        {"id": frame_id, "image_path": path, "at": at, "recording_id": recording_id, "offset_seconds": float(offset)}
+        for frame_id, path, at, recording_id, offset in rows
     ]
 
     return sorted(photos, key=lambda photo: photo["at"], reverse=True)
 
 
 def person_recordings(conn: psycopg.Connection, person_id: int) -> list[dict]:
-    """Return the moments a person is in, newest first, with title, start and length."""
+    """Return the recordings a person is in, newest first, with title, start and length."""
     rows = conn.execute(
-        "select m.id, m.title, m.started_at, m.duration_seconds from moment m"
+        "select m.id, m.title, m.started_at, m.duration_seconds from recording m"
         " where exists (select 1 from face f join frame fr on fr.id = f.frame_id"
-        "               where f.person_id = %s and fr.moment_id = m.id)"
+        "               where f.person_id = %s and fr.recording_id = m.id)"
         " order by m.started_at desc",
         (person_id,),
     )
 
     return [
-        {"id": moment_id, "title": title, "started_at": started_at, "duration_seconds": duration}
-        for moment_id, title, started_at, duration in rows
+        {"id": recording_id, "title": title, "started_at": started_at, "duration_seconds": duration}
+        for recording_id, title, started_at, duration in rows
     ]

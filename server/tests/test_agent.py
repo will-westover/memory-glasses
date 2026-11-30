@@ -9,16 +9,16 @@ def at_most(count: int):
     return lambda facts: len(facts) <= count
 
 
-def test_short_timeline_shows_detail_without_summaries():
-    facts = [fact(1, "summary"), fact(2), fact(3, "speech")]
+def test_short_timeline_shows_detail_without_scenes():
+    facts = [fact(1, "scene"), fact(2), fact(3, "speech")]
 
     assert fit_timeline(facts, at_most(5)) == [fact(2), fact(3, "speech")]
 
 
-def test_long_timeline_shows_summaries_instead():
-    facts = [fact(1, "summary"), fact(2), fact(3), fact(4, "summary"), fact(5), fact(6)]
+def test_long_timeline_shows_scenes_instead():
+    facts = [fact(1, "scene"), fact(2), fact(3), fact(4, "scene"), fact(5), fact(6)]
 
-    assert fit_timeline(facts, at_most(3)) == [fact(1, "summary"), fact(4, "summary")]
+    assert fit_timeline(facts, at_most(3)) == [fact(1, "scene"), fact(4, "scene")]
 
 
 def test_a_very_long_timeline_keeps_the_days_that_fit():

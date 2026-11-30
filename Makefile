@@ -7,7 +7,7 @@ test: ## Run the server tests
 evals: ## Ask every test question and grade the answers
 	cd server && uv run python -m server.evals --mode agent --mode plain $(ARGS)
 
-moments: ## List the recorded moments
+recordings: ## List the recordings
 	cd server && uv run python -m server.db list
 
 deploy: ## Build the server and deploy it to Cloud Run
@@ -28,4 +28,4 @@ flash: ## Build the firmware and flash it over USB
 publish: ## Publish the firmware so the glasses update themselves
 	firmware/glasses/publish.sh
 
-.PHONY: help test evals moments deploy app protocol firmware flash publish
+.PHONY: help test evals recordings deploy app protocol firmware flash publish

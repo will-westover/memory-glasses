@@ -1,5 +1,5 @@
 """Where the phone was during a recording, from the poses the app saves: [seconds, x, y, z, yaw] in metres, then, in
-newer recordings, the camera's full view (see frame_position in db/moments.py)."""
+newer recordings, the camera's full view (see frame_position in db/recordings.py)."""
 
 import bisect
 import json

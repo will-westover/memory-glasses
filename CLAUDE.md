@@ -13,12 +13,16 @@ Recording -> kept frames and audio -> captions and transcript -> small facts, ea
 in Postgres (pgvector) -> agent with search tools -> judge and cost log. An iPhone app sits on top, and the glasses
 send it photos.
 
-Words: a **moment** is one recording, start to finish; a **frame** is one photo kept from it, and its **caption** is
-what the model wrote about it; a **stretch** is a run of frames that are one scene, and its **summary** is what the
-model wrote about it, titled as a **chapter**; a **fact** is one searchable line with a start, an end and the frames it
-covers; an **entity** is one thing or person, and each time it is seen is a **sighting**; a **scene** is stored as
-an **episode**; scenes are grouped into **activities**, and activities into a **day**; a **segment** is the part of a moment at one **place**, or on the move; a **room** is a part of a place. Chats are stored as raw
-**messages**; every model call is a **model_call**, linked to the message or frame it was for.
+Words: a **recording** is everything captured from start to finish; a **frame** is one photo kept from it, and its
+**caption** is what the model wrote about it, with **caption objects** and **caption texts**; the sound becomes
+**speech lines**; a **scene** is a run of frames that belong together, stored as an **event**, and what the model
+wrote about it is a titled `scene` fact; a **fact** is one searchable line with a start, an end and the frames it
+covers; a **thing** is one object or person, and each time it is seen is a **sighting**; scenes are grouped into
+**activities**, and activities into a **day**; a **visit** is the part of a recording at one **place**, or on the
+move; a **room** is a part of a place; a **glasses upload** is the photos arriving from the glasses before they
+become recordings. Chats are stored as **chats** of raw **chat messages**; every model call is a **model_call**,
+linked to the chat message or frame it was for. The API and the app still say moments (`/moments`, `moment_id`) and
+conversations (`/conversations`), and the glasses say recordings (`/glasses/recordings/{id}/end`).
 
 Where things live, what happens to a photo and to a question, and the commands (`make`) are in `README.md`. Keep
 it true when files move.
@@ -27,8 +31,8 @@ it true when files move.
 
 Each part runs by itself and ends with something to look at.
 
-1. **Recording to moment** (done): a video becomes kept frames and audio.
-2. **Database** (done): moments and frames stored in Postgres.
+1. **Recording to frames** (done): a video becomes kept frames and audio.
+2. **Database** (done): recordings and frames stored in Postgres.
 3. **Captions** (done): each frame gets a summary, objects with where each one is, and text seen.
 4. **Speech-to-text** (done): the audio becomes timed transcript lines.
 5. **Facts and search** (done): captions and speech become facts and summaries, and search finds them.
@@ -70,25 +74,25 @@ Everything else is your call.
 - New tables go in a new numbered file in `server/migrations/`; they are applied on the next connection.
 - Few bytes pass through the server: file requests redirect to short-lived R2 links, the app and the glasses
   upload straight to R2, and captions give OpenAI an R2 link.
-- A glasses recording ends only when the phone or glasses say so (`POST /glasses/recordings/{id}/end`); nothing
-  checks for ones that went quiet. The first photo of a newer recording also ends any older one still open. Photos that
+- A glasses upload ends only when the phone or glasses say so (`POST /glasses/recordings/{id}/end`); nothing
+  checks for ones that went quiet. The first photo of a newer upload also ends any older one still open. Photos that
   arrive later start a new part. Photos are filed by when they were taken, not when they arrived. When it is
-  processed, a recording is split into separate moments wherever no photo came for 10 minutes.
+  processed, an upload is split into separate recordings wherever no photo came for 10 minutes.
 - Each scene is told the things seen earlier in the same rooms and in the scene just before, not the whole
   recording, so long recordings stay fast.
-- Facts cover a stretch of a moment (`fact.end_offset_seconds`, and `fact_frame` for the photos), split by code where
+- Facts cover a stretch of a recording (`fact.end_offset_seconds`, and `fact_frame` for the photos), split by code where
   the room changes, the photos stop looking alike, there is a 30 s gap or two minutes pass.
-- A thing seen again at the same place is linked to the earlier one (`entity.merged_into`), never moved, so a link can
-  be undone. Rebuilding a moment's facts makes its things again and links them afresh.
+- A thing seen again at the same place is linked to the earlier one (`thing.merged_into`), never moved, so a link can
+  be undone. Rebuilding a recording's facts makes its things again and links them afresh.
 - The phone keeps a place-level location trail only while a glasses or in-app recording is running (not while the
   app is merely open); points go to `phone_location`, and a recording with no location of its own takes the points
   from while it ran.
-- A moment is filed at the place the phone's map recognised, else the place whose frames look most alike (average
-  embedding at least 0.75); for now each moment is one segment. Rooms come from one model call per moment, then a
+- A recording is filed at the place the phone's map recognised, else the place whose frames look most alike (average
+  embedding at least 0.75); for now each recording is one visit. Rooms come from one model call per recording, then a
   vote of frames within 1.5 m.
 - Renaming a person, room or place swaps the name in the stored text and embeds what changed again
   (`server/server/names.py`); only naming someone or somewhere for the first time rebuilds facts.
-- A moment can be reprocessed at another frames per minute from its kept video; frames are named by their time,
+- A recording can be reprocessed at another frames per minute from its kept video; frames are named by their time,
   so ones that already exist keep their captions.
 - Recording in the app needs a real iPhone; the Simulator has no camera tracking.
 - The Bluetooth protocol is defined once, in `firmware/protocol`. Change it there and run `make protocol`; never
@@ -97,7 +101,7 @@ Everything else is your call.
 - Glasses Wi-Fi name, password, server and token go in the ignored `firmware/glasses/glasses.toml`; the app's
   token goes in the ignored `app/Local.xcconfig`. Install a new app before publishing firmware that changes the
   protocol.
-- Evals: each question has a kind and its file names the moments it is about. Personal questions live in the
+- Evals: each question has a kind and its file names the recordings it is about. Personal questions live in the
   ignored `data/evals/`.
 - Faces use OpenCV's YuNet and SFace models in the ignored `server/models/`. The user has written consent from
   the people recorded.
