@@ -59,6 +59,11 @@ struct TimelineView: View {
                                     .font(.footnote.weight(.medium))
                                     .foregroundStyle(.secondary)
                                     .textCase(nil)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color(.systemBackground))
+                                    .listRowInsets(EdgeInsets())
                             }
                         }
                     }

@@ -38,7 +38,7 @@ class Asking:
 @dataclass
 class Tool:
     name: str
-    guide: str
+    description: str
     parameters: dict
     step: Callable[[dict], str]
     run: Callable[[Asking, dict], tuple[str, list[dict]]]
@@ -52,7 +52,7 @@ class Tool:
         return {
             "type": "function",
             "name": self.name,
-            "description": self.guide,
+            "description": self.description,
             "strict": True,
             "parameters": parameters,
         }
@@ -185,33 +185,35 @@ TOOLS = [
     ),
     Tool(
         "timeline",
-        "List what happened between two times, in order. Use it for a stretch of time, or for what came before or "
-        "after something. A long stretch comes back as scenes.",
+        "List what happened between two times, in order. Use it for a stretch of time, for what came before or "
+        "after something, or to compare times. A long stretch comes back as scenes.",
         {"start": START, "end": END},
         lambda arguments: f"Looking at what happened {between(arguments)}",
         timeline,
     ),
     Tool(
         "thing",
-        "Say where the thing or person an object or person fact is about was last seen, then list every time it was "
-        "seen and what changed about it, oldest first, across all recordings. Use it for where something is now, when "
-        "it was last seen, whether it was there another time, or what changed.",
+        "Follow the one thing or person an object or person fact is about, across all recordings: where it was last "
+        "seen and what stood close to it then, then every time it was seen and what changed, oldest first. Use it "
+        "for where something is now, when it was last seen, whether it was there another time, how often, or how it "
+        "changed, before concluding.",
         {"fact_id": ("integer", "The number of an object or person fact")},
         lambda arguments: "Looking at every time one thing was seen",
         thing,
     ),
     Tool(
         "coverage",
-        "List the recordings, scenes and conversations between two times with exact lengths, and how much was not recorded. Use it "
-        "for how long, how often, what a day held, and before saying something was not recorded.",
+        "List the recordings, scenes and conversations between two times with exact lengths, and how much was not "
+        "recorded. Use it for how long, how often, what a day held, and before saying something was not recorded.",
         {"start": START, "end": END},
         lambda arguments: f"Adding up what was recorded {between(arguments)}",
         coverage,
     ),
     Tool(
         "nearby",
-        "List what was seen close to a thing (by where things stand in the room, when that is known) or close to where "
-        "a frame fact's photo was taken, in any recording at the same mapped place.",
+        "List everything else seen around one spot, in any recording at the same mapped place: around a thing (by "
+        "where things stand in the room, when known) or around where a frame fact's photo was taken. Use it for "
+        "what was next to, around or in the same spot as something, not to follow the thing itself.",
         {
             "fact_id": ("integer", "The number of a frame or object fact"),
             "metres": (["number", "null"], f"How far around to look; {NEIGHBOUR_METRES} if null"),

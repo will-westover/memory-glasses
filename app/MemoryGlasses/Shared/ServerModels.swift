@@ -164,7 +164,6 @@ struct Answer: Codable {
     let seconds: Double
     let usd: Double
     var highlight: Int? = nil
-    var highlightReason: String? = nil
     var layout: String? = nil
     var followUps: [String]? = nil
     var nextSteps: [NextStep]? = nil

@@ -9,7 +9,7 @@ from datetime import datetime
 from server import db
 from server.shared import llm
 from server.agent.answer import NO_ANSWER, Answer, answer_result
-from server.agent.prompt import instructions, tool_notes
+from server.agent.prompt import TOOL_NOTES, instructions
 from server.agent.reading import fact_line, fact_lines, fact_record, spoken_time
 from server.agent.tools import SEARCH_RESULTS, TOOLS, Asking, read_arguments, run_tool, step_text
 from server.agent.citations import partial_string, shown_so_far
@@ -20,10 +20,6 @@ from server.agent.when import question_window
 MAX_TOOL_ROUNDS = 5
 
 STEP_PHOTOS = 4
-
-FIRST_SEARCH = (
-    "A search for the question found these facts. Answer from them if they are enough; otherwise use the tools."
-)
 
 
 @dataclass
@@ -96,7 +92,7 @@ def first_search(run: Run, history: list):
     run.keep_tool_call("first-search", "search", {"query": question}, fact_lines(found), found, [])
     yield step_event("search", search_step, found)
 
-    return f"{question}\n\n{FIRST_SEARCH}\n{fact_lines(found)}"
+    return f"{question}\n\nFound by a search for the question:\n{fact_lines(found)}"
 
 
 def model_input(history: list[tuple[str, str]], question: str) -> list[dict]:
@@ -202,7 +198,7 @@ def answer_events(
 
     request = {
         "model": model,
-        "instructions": instructions(conn, tool_notes(tools), recordings),
+        "instructions": instructions(conn, TOOL_NOTES, recordings),
         "input": model_input(list(history), asked),
         "tools": [tool.schema() for tool in tools],
         "previous_response_id": None,

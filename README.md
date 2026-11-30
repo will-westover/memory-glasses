@@ -90,8 +90,8 @@ A recording made in the app skips steps 1 to 5: it uploads the video straight to
 4. The agent answers from those facts, or calls tools (search, timeline, coverage, thing, nearby) until it can;
    every fact it reads names its recording. The prompt is in [agent/prompt.py](server/server/agent/prompt.py), the
    tools in [agent/tools.py](server/server/agent/tools.py) and the loop in [agent/loop.py](server/server/agent/loop.py).
-5. The agent writes the answer with `[1]` markers for its sources; the raw messages and the cost of every model call
-   are saved: [db/chats.py](server/server/db/chats.py).
+5. The agent writes the answer with a `[1]` marker after each claim, and its sources are the facts those markers
+   name; the raw messages and the cost of every model call are saved: [db/chats.py](server/server/db/chats.py).
 6. Tapping a source opens that recording in Memories at that photo: [MomentView.swift](app/MemoryGlasses/Timeline/MomentView.swift).
 
 ## Commands
