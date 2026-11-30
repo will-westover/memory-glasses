@@ -343,15 +343,6 @@ def object_boxes(frames: list[dict], references: list[str]) -> dict[int, list[fl
     }
 
 
-def places_seen(frames: list[dict], references: list[str], merged: str) -> str:
-    """Return where a thing was, in the captions' own words for each photo, or the merged place if none was listed."""
-    places = list(
-        dict.fromkeys(item["location"] for item in listed_objects(frames, references).values() if item.get("location"))
-    )
-
-    return "; ".join(places) if places else merged
-
-
 def box_of(item: dict | None) -> list[float] | None:
     """Return a caption object's box as numbers, if it has one."""
     return [float(value) for value in item["box"]] if item and item.get("box") else None
@@ -373,6 +364,7 @@ def remember(known: list[dict], thing: Thing, shown: list[dict], scene: int, lis
             listed.get(frame["id"], {}).get("location") or thing.where,
             thing.details,
             source,
+            thing.name,
             scene,
             box_of(listed.get(frame["id"])) or matching_box(frame, thing.name),
         )

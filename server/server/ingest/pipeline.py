@@ -11,7 +11,7 @@ from pathlib import Path
 from server import db, voices
 from server.shared.config import FRAMES_PER_MINUTE
 from server.ingest import places
-from server.ingest import captions, faces, facts, recording, transcript
+from server.ingest import captions, faces, recording, transcript, world
 
 STEPS = ("Picking frames", "Transcribing", "Describing frames", "Finding faces", "Finding rooms", "Building facts")
 
@@ -63,7 +63,7 @@ def process(
         conn.commit()
 
         on_step(STEPS[5])
-        facts.build_facts(conn, recording_id)
+        world.build_world(conn, recording_id)
 
     return recording_id
 

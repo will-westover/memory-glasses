@@ -36,8 +36,8 @@ def described(sighting: dict) -> str:
 
 
 def write_changes(conn, recording_id: str) -> int:
-    """Compare each thing seen again in a recording with the last time it was seen, store what changed as facts, and
-    return how many changes there were."""
+    """Compare each thing seen again in a recording with the last time it was seen, store what changed on its
+    sighting, and return how many changes there were."""
     pairs = db.seen_again(conn, recording_id)
     found = []
 
@@ -58,19 +58,11 @@ def write_changes(conn, recording_id: str) -> int:
         answered = response.output_parsed.changes if response.output_parsed else []
         found = [change for change in answered if change.certain and 0 < change.number <= len(pairs)]
 
-    facts = [
-        {
-            "at": pairs[change.number - 1][0]["at"],
-            "offset_seconds": pairs[change.number - 1][0]["offset_seconds"],
-            "end_offset_seconds": pairs[change.number - 1][0]["offset_seconds"],
-            "text": change.text,
-            "frame_ids": [pairs[change.number - 1][0]["frame_id"]],
-            "thing_id": pairs[change.number - 1][0]["thing_id"],
-        }
+    changes = [
+        (pairs[change.number - 1][0]["thing_id"], pairs[change.number - 1][0]["frame_id"], change.text)
         for change in found
     ]
-    vectors = llm.embed(conn, [fact["text"] for fact in facts], "embed") if facts else []
-    db.add_facts(conn, recording_id, "change", facts, vectors)
+    db.save_changes(conn, recording_id, changes)
     conn.commit()
 
-    return len(facts)
+    return len(changes)

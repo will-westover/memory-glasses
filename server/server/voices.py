@@ -12,7 +12,7 @@ import numpy as np
 
 from server import db
 from server.ingest import speech
-from server.ingest.facts import refresh_speech_facts
+from server.ingest.facts import project_recordings
 from server.ingest.transcript import SAME_VOICE
 from server.shared import storage
 from server.shared.files import MOMENTS_DIR
@@ -83,8 +83,8 @@ def spread_names(conn, recording_id: str | None = None) -> list[str]:
 
 
 def name_lines(conn, line_ids: list[int], person_id: int | None) -> list[str]:
-    """Say who spoke some lines (or that you don't know), name every line with a voice like theirs, rewrite the speech
-    facts of the recordings that changed, and return those recordings."""
+    """Say who spoke some lines (or that you don't know), name every line with a voice like theirs, write the facts
+    of the recordings that changed again, and return those recordings."""
     named = conn.execute(
         "update speech_line set person_id = %s, named_by_you = %s where id = any(%s) returning recording_id",
         (person_id, person_id is not None, line_ids),
@@ -94,11 +94,8 @@ def name_lines(conn, line_ids: list[int], person_id: int | None) -> list[str]:
         return []
 
     recordings = sorted(set(spread_names(conn)) | {recording_id for (recording_id,) in named})
-
-    for recording_id in recordings:
-        refresh_speech_facts(conn, recording_id)
-
     conn.commit()
+    project_recordings(conn, recordings)
 
     return recordings
 

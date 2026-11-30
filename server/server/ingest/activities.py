@@ -81,9 +81,9 @@ def ask(instructions: str, text: str, answer_type, step: str, conn):
     return response.output_parsed
 
 
-def activity_facts(recording_start, scenes: list[dict], activities: list[Activity], conn, recording_id: str) -> list[dict]:
-    """Store each activity and return a fact for it, covering its scenes' frames."""
-    facts = []
+def save_activities(recording_start, scenes: list[dict], activities: list[Activity], conn, recording_id: str) -> list[dict]:
+    """Store each activity over its scenes, and return each one's id and where it starts and ends in the recording."""
+    saved = []
     db.forget_activities(conn, recording_id)
 
     for activity in activities:
@@ -96,32 +96,28 @@ def activity_facts(recording_start, scenes: list[dict], activities: list[Activit
         event_id = db.save_activity(
             conn, recording_id, start, end, activity.title, activity.summary, [m["id"] for m in members]
         )
-        facts.append(
+        saved.append(
             {
-                "at": start,
+                "event_id": event_id,
                 "offset_seconds": (start - recording_start).total_seconds(),
                 "end_offset_seconds": (end - recording_start).total_seconds(),
-                "text": f"{activity.title}: {activity.summary}",
-                "title": activity.title,
-                "event_id": event_id,
-                "frame_ids": sorted({frame for scene in members for frame in scene["frames"]}),
             }
         )
 
-    return facts
+    return saved
 
 
-def overlap(fact: dict, start: float, end: float) -> float:
-    return min(fact["end_offset_seconds"], end) - max(fact["offset_seconds"], start)
+def overlap(activity: dict, start: float, end: float) -> float:
+    return min(activity["end_offset_seconds"], end) - max(activity["offset_seconds"], start)
 
 
-def conversation_facts(
+def save_conversations(
     recording_start, passages: list[list[dict]], conversations: list[Conversation], activities: list[dict], conn,
     recording_id: str,
-) -> list[dict]:
-    """Store each conversation under the activity it falls in and return a fact for it, covering all of its passages."""
-    facts = []
+) -> int:
+    """Store each conversation under the activity it falls in, and return how many there are."""
     root = db.recording_event(conn, recording_id)
+    saved = 0
 
     for conversation in conversations:
         members = [passages[number - 1] for number in sorted(set(conversation.passages)) if 0 < number <= len(passages)]
@@ -130,9 +126,9 @@ def conversation_facts(
             continue
 
         start, end = members[0][0]["start"], max(passage[-1]["end"] for passage in members)
-        around = max(activities, key=lambda fact: overlap(fact, start, end), default=None)
+        around = max(activities, key=lambda activity: overlap(activity, start, end), default=None)
         parent = around["event_id"] if around and overlap(around, start, end) >= 0 else root
-        event_id = db.save_conversation(
+        db.save_conversation(
             conn,
             recording_id,
             recording_start + timedelta(seconds=start),
@@ -141,18 +137,9 @@ def conversation_facts(
             conversation.summary,
             parent,
         )
-        facts.append(
-            {
-                "at": members[0][0]["at"],
-                "offset_seconds": start,
-                "end_offset_seconds": end,
-                "text": f"Conversation: {conversation.title}. {conversation.summary}",
-                "title": conversation.title,
-                "event_id": event_id,
-            }
-        )
+        saved += 1
 
-    return facts
+    return saved
 
 
 def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> dict[str, int]:
@@ -179,24 +166,19 @@ def write_activities(conn, recording_id: str, passages: list[list[dict]]) -> dic
     if grouped is None:
         return {}
 
-    activities = activity_facts(recording_start, scenes, grouped.activities, conn, recording_id)
-    conversations = conversation_facts(
+    activities = save_activities(recording_start, scenes, grouped.activities, conn, recording_id)
+    conversations = save_conversations(
         recording_start, passages, talked.conversations if talked else [], activities, conn, recording_id
     )
-    texts = [fact["text"] for fact in activities + conversations]
-    vectors = llm.embed(conn, texts, "embed") if texts else []
-
-    db.add_facts(conn, recording_id, "activity", activities, vectors[: len(activities)])
-    db.add_facts(conn, recording_id, "conversation", conversations, vectors[len(activities) :])
     conn.commit()
 
     write_day(conn, recording_start.astimezone().date())
 
-    return {"activity": len(activities), "conversation": len(conversations)}
+    return {"activity": len(activities), "conversation": conversations}
 
 
 def write_day(conn, day) -> None:
-    """Rewrite the summary of one local day from all of its activities, and store it as a fact."""
+    """Rewrite the summary of one local day from all of its activities."""
     start = datetime.combine(day, datetime.min.time()).astimezone()
     activities = db.day_activities(conn, start, start + timedelta(days=1))
 
@@ -214,18 +196,5 @@ def write_day(conn, day) -> None:
 
     first, last = activities[0], activities[-1]
     recordings = list({item["recording_id"] for item in activities})
-    event_id = db.save_day(conn, day, first["start"], last["end"], written.title, written.summary, recordings)
-    text = f"{day:%A %d %B}: {written.title}. {written.summary}"
-    fact = {
-        "kind": "day",
-        "at": first["start"],
-        "offset_seconds": 0,
-        "end_offset_seconds": (last["end"] - first["start"]).total_seconds(),
-        "text": text,
-        "title": written.title,
-        "event_id": event_id,
-    }
-
-    db.forget_day_facts(conn, recordings)
-    db.add_facts(conn, last["recording_id"], "day", [fact], llm.embed(conn, [text], "embed"))
+    db.save_day(conn, day, first["start"], last["end"], written.title, written.summary, recordings)
     conn.commit()

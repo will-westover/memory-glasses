@@ -6,9 +6,10 @@ from server.db.world import save_recording_event
 
 
 def replace_facts(conn: psycopg.Connection, recording_id: str, facts: list[dict], vectors: list[str]) -> None:
-    """Store a recording's facts and the frames each covers, replacing any earlier ones; rebuilds of one recording wait in turn."""
+    """Store a recording's facts and the frames each covers, replacing any earlier ones but its day's; rebuilds of one
+    recording wait in turn."""
     conn.execute("select pg_advisory_xact_lock(hashtext('facts:' || %s))", (recording_id,))
-    conn.execute("delete from fact where recording_id = %s", (recording_id,))
+    conn.execute("delete from fact where recording_id = %s and kind <> 'day'", (recording_id,))
 
     with conn.cursor() as cursor:
         cursor.executemany(
@@ -178,38 +179,32 @@ def timeline(conn: psycopg.Connection, start, end, recordings: list[str] | None 
     )
 
 
-def add_facts(conn: psycopg.Connection, recording_id: str, kind: str, facts: list[dict], vectors: list[str]) -> None:
-    """Store a recording's facts of one kind, with the frames each covers, replacing any earlier facts of that kind."""
-    conn.execute("delete from fact where recording_id = %s and kind = %s", (recording_id, kind))
+def fact_vectors(conn: psycopg.Connection, recording_id: str | None = None, event_id: int | None = None) -> dict[str, str]:
+    """Return the embedding of each text a recording's facts, or one event's, already have."""
+    rows = conn.execute(
+        "select text, embedding::text from fact where recording_id = %s or event_id = %s", (recording_id, event_id)
+    )
 
-    for fact, vector in zip(facts, vectors):
-        fact_id = conn.execute(
-            "insert into fact (recording_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding, event_id,"
-            " thing_id) values (%s, %s, %s, %s, %s, %s, %s, %s::halfvec, %s, %s) returning id",
-            (
-                recording_id,
-                kind,
-                fact["at"],
-                fact.get("offset_seconds", 0),
-                fact["end_offset_seconds"],
-                fact["text"],
-                fact.get("title"),
-                vector,
-                fact.get("event_id"),
-                fact.get("thing_id"),
-            ),
-        ).fetchone()[0]
-
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                "insert into fact_frame (fact_id, frame_id) values (%s, %s)",
-                [(fact_id, frame_id) for frame_id in fact.get("frame_ids", [])],
-            )
+    return dict(rows.fetchall())
 
 
-def add_fact(conn: psycopg.Connection, recording_id: str, fact: dict, vector: str) -> None:
-    """Store one more fact for a recording, replacing any earlier fact of the same kind."""
-    add_facts(conn, recording_id, fact["kind"], [fact], [vector])
+def replace_day_fact(conn: psycopg.Connection, day: dict, fact: dict, vector: str) -> None:
+    """Store the one fact about a day, on its latest recording, in place of any earlier one."""
+    conn.execute("delete from fact where kind = 'day' and (event_id = %s or event_id is null)", (day["id"],))
+    conn.execute(
+        "insert into fact (recording_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding, event_id)"
+        " values (%s, 'day', %s, %s, %s, %s, %s, %s::halfvec, %s)",
+        (
+            day["recording_id"],
+            fact["at"],
+            fact["offset_seconds"],
+            fact["end_offset_seconds"],
+            fact["text"],
+            fact["title"],
+            vector,
+            day["id"],
+        ),
+    )
 
 
 def recording_length(conn: psycopg.Connection, recording_id: str) -> float:
@@ -229,7 +224,7 @@ def recordings_without_title(conn: psycopg.Connection) -> list[str]:
     """Return the recordings that have scenes but no title yet, oldest first."""
     rows = conn.execute(
         "select m.id from recording m where m.title is null"
-        " and exists (select 1 from fact f where f.recording_id = m.id and f.kind = 'scene') order by m.started_at"
+        " and exists (select 1 from event e where e.recording_id = m.id and e.level = 'scene') order by m.started_at"
     )
 
     return [recording_id for (recording_id,) in rows]

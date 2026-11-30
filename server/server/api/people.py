@@ -72,7 +72,6 @@ def name_person(person_id: int, body: PersonName, conn: psycopg.Connection = Dep
 
     if old and name and old != name:
         names.rename_person(conn, db.person_recording_ids(conn, person_id), person_id, old, name)
-        conn.commit()
     elif old != name:
         conn.commit()
         start_rebuild(conn, db.person_recording_ids(conn, person_id))
@@ -83,8 +82,8 @@ def name_person(person_id: int, body: PersonName, conn: psycopg.Connection = Dep
 @router.post("/people/{person_id}/merge")
 def merge_person(person_id: int, body: Merge, conn: psycopg.Connection = Depends(connection)) -> dict:
     """Treat two people as the same person."""
-    exists, name = db.person_name(conn, person_id)
-    into_exists, into_name = db.person_name(conn, body.into)
+    exists, _ = db.person_name(conn, person_id)
+    into_exists, _ = db.person_name(conn, body.into)
 
     if not exists:
         raise HTTPException(404, "no such person")
@@ -92,20 +91,7 @@ def merge_person(person_id: int, body: Merge, conn: psycopg.Connection = Depends
     if person_id == body.into or not into_exists:
         raise HTTPException(422, "merge into a different person who exists")
 
-    recordings, into_recordings = db.person_recording_ids(conn, person_id), db.person_recording_ids(conn, body.into)
-
-    names.move_person_thing(conn, person_id, body.into)
-    db.merge_people(conn, person_id, body.into)
-
-    if name and into_name and name != into_name:
-        names.rename_person(conn, recordings, body.into, name, into_name)
-
-    conn.commit()
-
-    if name and not into_name:
-        start_rebuild(conn, into_recordings)
-    elif into_name and not name:
-        start_rebuild(conn, recordings)
+    start_rebuild(conn, names.merge_person(conn, person_id, body.into))
 
     return {"merged": person_id, "into": body.into}
 

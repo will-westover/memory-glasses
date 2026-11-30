@@ -11,7 +11,7 @@ from server import db
 from server.ingest import glasses, pipeline
 from server.shared import storage
 from server.shared.config import DATA_DIR, FRAMES_PER_MINUTE
-from server.ingest.facts import build_facts
+from server.ingest.world import build_world
 from server.shared.files import current_extras, video_path
 
 UPLOADS_DIR = DATA_DIR / "uploads"
@@ -169,7 +169,7 @@ def reprocess_recording(job_id, recording_id: str, frames_per_minute: float) -> 
 
 
 def start_rebuild(conn: psycopg.Connection, recording_ids: list[str]) -> None:
-    """Rebuild, in the background, the facts of recordings whose people or rooms changed."""
+    """Build again with the model, in the background, the recordings whose people were named for the first time or forgotten."""
     if not recording_ids:
         return
 
@@ -178,11 +178,11 @@ def start_rebuild(conn: psycopg.Connection, recording_ids: list[str]) -> None:
 
 
 def rebuild_facts(job_id, recording_ids: list[str]) -> None:
-    """Rebuild the facts of recordings after a person's or room's name changed."""
+    """Build recordings again with the model after a person was named for the first time or forgotten."""
     with db.connect() as conn:
         try:
             for recording_id in recording_ids:
-                build_facts(conn, recording_id)
+                build_world(conn, recording_id)
 
             db.update_job(conn, job_id, status="ready")
         except Exception as error:

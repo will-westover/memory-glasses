@@ -1,7 +1,5 @@
 """The things and people seen, each sighting of them, and the events (recording, scenes, activities, conversations, days)."""
 
-from datetime import timedelta
-
 import psycopg
 
 
@@ -27,15 +25,22 @@ def forget_world(conn: psycopg.Connection, recording_id: str) -> None:
     )
 
 
-def save_scene(conn: psycopg.Connection, recording_id: str, scene: dict) -> int:
+def save_scene(conn: psycopg.Connection, recording_id: str, start, end, title: str | None, summary: str | None) -> int:
     """Store one scene and return its id."""
-    end_at = scene["at"] + timedelta(seconds=scene["end_offset_seconds"] - scene["offset_seconds"])
-
     return conn.execute(
         "insert into event (recording_id, level, start_at, end_at, title, summary) values (%s, 'scene', %s, %s, %s, %s)"
         " returning id",
-        (recording_id, scene["at"], end_at, scene.get("title"), scene["text"]),
+        (recording_id, start, end, title, summary),
     ).fetchone()[0]
+
+
+def save_passage(conn: psycopg.Connection, recording_id: str, scene_id: int, start, end, said: str) -> None:
+    """Store what was said in one passage of a scene."""
+    conn.execute(
+        "insert into event (recording_id, level, parent_id, start_at, end_at, summary)"
+        " values (%s, 'passage', %s, %s, %s, %s)",
+        (recording_id, scene_id, start, end, said),
+    )
 
 
 def new_thing(conn: psycopg.Connection, name: str, details: str | None, frame_id: int, box: list | None) -> int:
@@ -56,11 +61,11 @@ def person_thing(conn: psycopg.Connection, person_id: int, name: str | None) -> 
 
 
 def save_sightings(conn: psycopg.Connection, rows: list[tuple]) -> None:
-    """Store sightings as (thing, frame, scene, at, where, details, box, source), then update when each was seen."""
+    """Store sightings as (thing, frame, scene, at, where, details, box, source, name), then update when each was seen."""
     with conn.cursor() as cursor:
         cursor.executemany(
-            "insert into sighting (thing_id, frame_id, event_id, at, place, details, box, source)"
-            " values (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "insert into sighting (thing_id, frame_id, event_id, at, place, details, box, source, name)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             rows,
         )
 
@@ -187,6 +192,70 @@ def seen_again(conn: psycopg.Connection, recording_id: str) -> list[tuple[dict, 
             before_at, before_where, before_details, before_room,
         ) in rows
     ]
+
+
+def save_changes(conn: psycopg.Connection, recording_id: str, changes: list[tuple[int, int, str]]) -> None:
+    """Store what changed about things seen again in a recording, as (thing, frame, sentence), in place of earlier ones."""
+    conn.execute(
+        "update sighting set change = null where change is not null"
+        " and frame_id in (select id from frame where recording_id = %s)",
+        (recording_id,),
+    )
+
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            "update sighting set change = %s where thing_id = %s and frame_id = %s",
+            [(text, thing_id, frame_id) for thing_id, frame_id, text in changes],
+        )
+
+
+def recording_sightings(conn: psycopg.Connection, recording_id: str) -> list[dict]:
+    """Return every sighting in a recording, in order, with what the thing was called there."""
+    rows = conn.execute(
+        "select s.thing_id, t.kind, coalesce(s.name, t.name), s.frame_id, s.event_id, s.at,"
+        "       extract(epoch from s.at - r.started_at), s.place, s.details, s.source, s.change"
+        "  from sighting s join thing t on t.id = s.thing_id join frame f on f.id = s.frame_id"
+        "  join recording r on r.id = f.recording_id"
+        " where f.recording_id = %s order by s.at, s.id",
+        (recording_id,),
+    )
+
+    return [
+        {
+            "thing_id": thing_id,
+            "kind": kind,
+            "name": name,
+            "frame_id": frame_id,
+            "event_id": event_id,
+            "at": at,
+            "offset_seconds": float(offset),
+            "where": where,
+            "details": details,
+            "source": source,
+            "change": change,
+        }
+        for thing_id, kind, name, frame_id, event_id, at, offset, where, details, source, change in rows
+    ]
+
+
+def recording_events(conn: psycopg.Connection, recording_id: str) -> list[dict]:
+    """Return a recording's events, in order."""
+    rows = conn.execute(
+        "select id, level, parent_id, start_at, end_at, title, summary from event where recording_id = %s"
+        " order by start_at, id",
+        (recording_id,),
+    )
+
+    return [
+        {"id": event_id, "level": level, "parent_id": parent, "start": start, "end": end, "title": title,
+         "summary": summary}
+        for event_id, level, parent, start, end, title, summary in rows
+    ]
+
+
+def person_things(conn: psycopg.Connection) -> dict[int, int]:
+    """Return the thing of each person who has one, by person id."""
+    return dict(conn.execute("select person_id, id from thing where person_id is not null").fetchall())
 
 
 def last_seen(conn: psycopg.Connection, fact_id: int, recordings: list[str] | None = None) -> dict | None:
@@ -424,6 +493,15 @@ def save_day(conn: psycopg.Connection, day, start, end, title: str, summary: str
     return day_id
 
 
-def forget_day_facts(conn: psycopg.Connection, recording_ids: list[str]) -> None:
-    """Delete the day facts stored on any of these recordings."""
-    conn.execute("delete from fact where kind = 'day' and recording_id = any(%s)", (recording_ids,))
+def recording_day(conn: psycopg.Connection, recording_id: str) -> dict | None:
+    """Return the day a recording belongs to, with the latest of that day's recordings."""
+    row = conn.execute(
+        "select d.id, d.day, d.start_at, d.end_at, d.title, d.summary,"
+        "       (select r.recording_id from event r where r.parent_id = d.id and r.level = 'recording'"
+        "         order by r.start_at desc limit 1)"
+        "  from event d join event r on r.parent_id = d.id"
+        " where d.level = 'day' and r.level = 'recording' and r.recording_id = %s",
+        (recording_id,),
+    ).fetchone()
+
+    return dict(zip(("id", "day", "start", "end", "title", "summary", "recording_id"), row)) if row else None

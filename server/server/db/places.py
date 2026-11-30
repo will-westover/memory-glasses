@@ -146,6 +146,13 @@ def place_recordings(conn: psycopg.Connection, place_id: int) -> list[str]:
     return [recording_id for (recording_id,) in rows]
 
 
+def room_recordings(conn: psycopg.Connection, room_id: int) -> list[str]:
+    """Return the recordings with a photo taken in a room."""
+    rows = conn.execute("select distinct recording_id from frame where room_id = %s", (room_id,))
+
+    return [recording_id for (recording_id,) in rows]
+
+
 def place_vectors(conn: psycopg.Connection) -> dict[int, str]:
     """Return each place's average frame embedding, as pgvector text."""
     rows = conn.execute(

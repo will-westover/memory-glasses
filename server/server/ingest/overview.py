@@ -24,12 +24,12 @@ class Overview(BaseModel):
 
 def write_overview(conn, recording_id: str) -> Overview | None:
     """Write and store a recording's title and overview from its scenes."""
-    scenes = db.scene_facts(conn, recording_id)
+    scenes = [scene for scene in db.recording_scenes(conn, recording_id) if scene["summary"]]
 
     if not scenes:
         return None
 
-    numbered = "\n".join(f"{number}. {fact['text']}" for number, fact in enumerate(scenes, start=1))
+    numbered = "\n".join(f"{number}. {scene['summary']}" for number, scene in enumerate(scenes, start=1))
 
     llm.require_price(SUMMARY_MODEL)
     response = llm.client().responses.parse(

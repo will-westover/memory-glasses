@@ -30,7 +30,7 @@ Inside `server/server/`, the same word means the same thing at every layer:
 ## What happens to a photo
 
 In short: photo → caption → scene narrative + things (linked within the recording) → places/rooms → link across
-recordings → change facts → activities/conversations/day → searchable facts the agent reads.
+recordings → changes → activities/conversations/day → searchable facts the agent reads, projected from all of that.
 
 1. The glasses take a photo and send it over Bluetooth in pieces: [link.rs](firmware/glasses/src/link.rs), using
    the packets in [protocol](firmware/protocol/src/lib.rs).
@@ -51,9 +51,9 @@ recordings → change facts → activities/conversations/day → searchable fact
    `silero_vad.onnx` from github.com/snakers4/silero-vad and `voxceleb_resnet34_LM.onnx` from
    huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM.
 8. Frames are grouped into scenes where the room changes, the photos stop looking alike, there is a gap or two
-   minutes pass. One call writes the scene's title and what happened; a second lists each thing once and links it to
-   earlier things in the same recording. People come from faces:
-   [ingest/scenes.py](server/server/ingest/scenes.py), [ingest/facts.py](server/server/ingest/facts.py),
+   minutes pass. One call writes the scene's title, what happened and what was said in each passage; a second lists
+   each thing once and links it to earlier things in the same recording. People come from faces:
+   [ingest/scenes.py](server/server/ingest/scenes.py), [ingest/world.py](server/server/ingest/world.py),
    [db/world.py](server/server/db/world.py).
 9. One text call picks the new things that could be recognised again later. A thing with a
    spot (below) is first matched, by one text call, to an earlier thing of the same kind within 1.5 m in the same room
@@ -62,14 +62,17 @@ recordings → change facts → activities/conversations/day → searchable fact
    check of the two photo crops. It links only when certain and no other candidate could be it; a link never moves anything, so it can be
    undone: [ingest/link.py](server/server/ingest/link.py).
    Each thing seen again is compared with the last time it was seen; if it moved to other furniture or its state
-   changed, that becomes a change fact: [ingest/changes.py](server/server/ingest/changes.py).
+   changed, one sentence on it is kept on that sighting: [ingest/changes.py](server/server/ingest/changes.py).
    In phone recordings with a lidar mesh, each thing's box is traced from the camera onto the mesh to give its spot
    in metres: [ingest/spots.py](server/server/ingest/spots.py).
 10. Scenes are grouped into activities and passages into conversations (separate calls), and the day's summary is
     rewritten from its activities: [ingest/activities.py](server/server/ingest/activities.py). Each summary is an
-    event in one tree (day, recording, activity, then scenes and conversations): [db/world.py](server/server/db/world.py).
-11. Facts, the search index, are rebuilt from all of this: one per recording, activity, conversation, day, scene,
-    thing, person, text and passage, each pointing at its photos.
+    event in one tree (day, recording, activity, then scenes and conversations, and passages under scenes):
+    [db/world.py](server/server/db/world.py).
+11. Facts, the search index, are projected from all of this with no model call: one per recording, activity,
+    conversation, day, scene, thing, person, text, passage and change, each pointing at its photos and event
+    ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and project again;
+    only text that changed is embedded again.
 
 A recording made in the app skips steps 1 to 5: it uploads the video straight to storage
 ([MomentUpload.swift](app/MemoryGlasses/Record/MomentUpload.swift)) and the pipeline runs on it.
@@ -107,7 +110,7 @@ Run `make` to list them.
 
 Everything else on the server runs from `server/` as `uv run python -m server.<module>`, for example
 `server.agent "what did the sign say?"`, `server.agent.search "sign"`, `server.ingest.pipeline video.mov`,
-`server.ingest.places list`, `server.names list`. `--help` lists each one's options.
+`server.ingest.places list`, `server.ingest.facts --all`, `server.names list`. `--help` lists each one's options.
 
 ## More
 

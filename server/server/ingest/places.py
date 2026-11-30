@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from server import db
 from server.shared import llm, storage
 from server.shared.config import DATA_DIR, SUMMARY_MODEL, NEIGHBOUR_METRES
-from server.ingest.facts import build_facts
+from server.ingest.world import build_world
 from server.ingest.poses import load_poses
 from server.shared.gps import distance_m
 
@@ -331,7 +331,7 @@ def rebuild(conn) -> None:
     for recording_id in db.recording_ids_oldest_first(conn):
         place_id = assign_place(conn, recording_id, MOMENTS_DIR / recording_id, None)
         counts = label_rooms(conn, recording_id)
-        build_facts(conn, recording_id)
+        build_world(conn, recording_id)
         conn.commit()
 
         print(f"{recording_id}: place {place_id}, rooms {counts}")
@@ -355,7 +355,7 @@ def main() -> int:
                 )
         elif args.command == "label":
             print(label_rooms(conn, args.recording_id))
-            build_facts(conn, args.recording_id)
+            build_world(conn, args.recording_id)
             conn.commit()
         else:
             rebuild(conn)
