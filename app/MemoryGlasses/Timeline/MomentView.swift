@@ -7,7 +7,6 @@ struct MomentView: View {
 
     @State private var detail: MomentDetail?
     @State private var problem: String?
-    @State private var showTranscript = false
     @State private var addingPhotos = false
     @State private var index = 0
     @State private var playback = MomentPlayback()
@@ -107,17 +106,34 @@ struct MomentView: View {
             }
 
             if !detail.transcript.isEmpty {
-                TranscriptSection(lines: detail.transcript.sentences, title: "What was said",
-                                  isExpanded: $showTranscript, lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
+                TranscriptSection(lines: detail.transcript.sentences, playing: playback.playing,
+                                  toggle: detail.hasVideo ? { togglePlaying(detail.transcript.sentences) } : nil,
+                                  lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
                     .padding(.horizontal, 20)
             }
         }
     }
 
     private func lineRow(_ line: SpokenLine, hasVideo: Bool) -> SpokenLineRow {
-        SpokenLineRow(line: line, spoken: isFocusedLine(line), people: people,
+        SpokenLineRow(line: line, spoken: isFocusedLine(line), now: playback.playing ? playback.seconds : nil, people: people,
                       play: hasVideo ? { playback.seek($0, play: true) } : nil,
                       nameSpeaker: { await nameSpeaker(of: line, $0) })
+    }
+
+    private func togglePlaying(_ lines: [SpokenLine]) {
+        if playback.playing {
+            playback.stop()
+            return
+        }
+
+        let inside = lines.contains { playback.seconds >= $0.start - 0.5 && playback.seconds < $0.end }
+        let next = lines.first { $0.start >= playback.seconds }
+
+        if inside {
+            playback.play()
+        } else {
+            playback.seek(next?.start ?? lines.first?.start ?? 0, play: true)
+        }
     }
 
     private func activityAt(_ offset: Double, in activities: [Activity]) -> Activity? {
@@ -199,7 +215,6 @@ struct MomentView: View {
         }
 
         if focused.isSpeech, let line = detail.transcript.first(where: isFocusedLine) {
-            showTranscript = true
             scroll(scroller, to: "line-\(line.start)")
         }
     }

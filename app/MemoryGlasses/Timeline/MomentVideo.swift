@@ -7,6 +7,7 @@ final class MomentPlayback {
     var player: AVPlayer?
     var seconds = 0.0
     var duration = 0.0
+    var playing = false
 
     @ObservationIgnored private var observer: Any?
 
@@ -31,8 +32,11 @@ final class MomentPlayback {
 
         if let length = try? await asset.load(.duration), length.isNumeric { duration = length.seconds }
 
-        observer = loaded.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.seconds = time.seconds }
+        observer = loaded.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self, weak loaded] time in
+            MainActor.assumeIsolated {
+                self?.seconds = time.seconds
+                self?.playing = (loaded?.rate ?? 0) != 0
+            }
         }
         player = loaded
         seek(start)
@@ -42,11 +46,17 @@ final class MomentPlayback {
         seconds = to
         player?.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
 
-        if play { player?.play() }
+        if play { self.play() }
     }
 
     func stop() {
         player?.pause()
+        playing = false
+    }
+
+    func play() {
+        player?.play()
+        playing = true
     }
 }
 
