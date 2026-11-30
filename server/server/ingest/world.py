@@ -102,10 +102,10 @@ def save_world(conn, recording_id: str, groups: list, described: list, known: li
         for frame, where, details, source, name, scene, box in item["sightings"]
     ]
     rows += [
-        (db.person_thing(conn, person_id, name), frame["id"], scenes[scene], frame["at"], None, None, None, "seen", None)
+        (person_id, frame["id"], scenes[scene], frame["at"], None, None, None, "seen", None)
         for scene, (frames, _) in enumerate(groups)
         for frame in frames
-        for person_id, name in sorted({(p["id"], p["name"]) for p in frame.get("people", []) if p["name"]})
+        for person_id in sorted({p["id"] for p in frame.get("people", []) if p["name"]})
     ]
     db.save_sightings(conn, rows)
 

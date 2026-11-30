@@ -139,7 +139,6 @@ def stored(frames, events, sightings=(), passages=()):
         "passages": list(passages),
         "events": events,
         "sightings": list(sightings),
-        "person_things": {1: 101},
     }
 
 
@@ -212,7 +211,7 @@ def test_a_scene_gives_each_thing_person_and_text_once():
         "Friend 1 was there": [1, 2],
         "Friend 2 was there": [2],
     }
-    assert facts["person"][0]["thing_id"] == 101
+    assert facts["person"][0]["thing_id"] == 1
     assert len(facts["text"]) == 1
     assert {fact["event_id"] for fact in facts["frame"]} == {7}
 

@@ -271,7 +271,7 @@ def source_details(conn: psycopg.Connection, facts: list[dict]) -> dict:
     rows = conn.execute(
         "select f.id, p.id, p.name, p.lat, p.lon,"
         "       (select coalesce(json_agg(distinct jsonb_build_object('id', pe.id, 'name', pe.name)), '[]')"
-        "          from face fa join person pe on pe.id = fa.person_id"
+        "          from face fa join thing t on t.id = fa.thing_id join thing pe on pe.id = coalesce(t.merged_into, t.id)"
         "         where fa.frame_id = f.frame_id"
         "            or fa.frame_id in (select ff.frame_id from fact_frame ff where ff.fact_id = f.id)),"
         "       (select a.speaker from speech_line a where a.recording_id = f.recording_id"

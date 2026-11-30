@@ -19,8 +19,8 @@ Words: a **recording** is everything captured from start to finish; a **frame** 
 **event** in one tree: a **day** holds **recordings**, a recording holds **activities**, and an activity holds its
 scenes and **conversations**, and a scene holds what was said in each **passage** of speech (`event.level`,
 `event.parent_id`); a **fact** is one searchable line with a start, an end and the frames it covers, pointing at its
-event; a **thing** is one object or person, and each time it is seen is
-a **sighting**; a **visit** is the part of a recording at one **place**, or on the
+event; a **thing** is one object or person (a person is a thing of kind `person`, which their faces and speech lines
+point at), and each time it is seen is a **sighting**; a **visit** is the part of a recording at one **place**, or on the
 move; a **room** is a part of a place; a **glasses upload** is the photos arriving from the glasses before they
 become recordings. Chats are stored as **chats** of raw **chat messages**; every model call is a **model_call**,
 linked to the chat message or frame it was for. The API and the app still say moments (`/moments`, `moment_id`) and
@@ -85,7 +85,7 @@ Everything else is your call.
 - Facts cover a stretch of a recording (`fact.end_offset_seconds`, and `fact_frame` for the photos), split by code where
   the room changes, the photos stop looking alike, there is a 30 s gap or two minutes pass.
 - A thing seen again at the same place is linked to the earlier one (`thing.merged_into`), never moved, so a link can
-  be undone. Building a recording's world again makes its things again and links them afresh.
+  be undone; merging two people links them the same way, and queries follow the link. Building a recording's world again makes its things again and links them afresh.
 - The phone keeps a place-level location trail only while a glasses or in-app recording is running (not while the
   app is merely open); points go to `phone_location`, and a recording with no location of its own takes the points
   from while it ran.

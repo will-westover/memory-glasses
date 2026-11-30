@@ -155,7 +155,7 @@ def scene_facts(stored: dict, scene: dict, frames: list[dict], passages: list[li
     facts += [
         covering(
             "person", f"{name} was there.{where} {context}", shown,
-            thing_id=stored["person_things"].get(person_id), **in_scene,
+            thing_id=person_id, **in_scene,
         )
         for (person_id, name), shown in people.items()
     ]
@@ -270,7 +270,6 @@ def stored_recording(conn, recording_id: str) -> dict:
         "passages": group_passages(db.transcript_lines(conn, recording_id)),
         "events": db.recording_events(conn, recording_id),
         "sightings": db.recording_sightings(conn, recording_id),
-        "person_things": db.person_things(conn),
     }
 
 

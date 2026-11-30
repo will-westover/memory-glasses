@@ -58,7 +58,8 @@ def spread_names(conn, recording_id: str | None = None) -> list[str]:
     """Name every line you didn't name yourself, in one recording or all of them, by the one person whose named lines
     sound alike, and return the recordings whose names changed."""
     named = conn.execute(
-        "select person_id, voice::text from speech_line where named_by_you and person_id is not null and voice is not null"
+        "select coalesce(t.merged_into, t.id), a.voice::text from speech_line a join thing t on t.id = a.thing_id"
+        " where a.named_by_you and a.voice is not null"
     ).fetchall()
     sums: dict[int, np.ndarray] = {}
 
@@ -69,14 +70,16 @@ def spread_names(conn, recording_id: str | None = None) -> list[str]:
     changed = set()
 
     for line_id, line_recording, voice, current in conn.execute(
-        "select id, recording_id, voice::text, person_id from speech_line"
-        " where not named_by_you and voice is not null and (%(recording)s::text is null or recording_id = %(recording)s)",
+        "select a.id, a.recording_id, a.voice::text, coalesce(t.merged_into, t.id)"
+        "  from speech_line a left join thing t on t.id = a.thing_id"
+        " where not a.named_by_you and a.voice is not null"
+        "   and (%(recording)s::text is null or a.recording_id = %(recording)s)",
         {"recording": recording_id},
     ).fetchall():
         speaker = best_speaker(vector(voice), people)
 
         if speaker != current:
-            conn.execute("update speech_line set person_id = %s where id = %s", (speaker, line_id))
+            conn.execute("update speech_line set thing_id = %s where id = %s", (speaker, line_id))
             changed.add(line_recording)
 
     return sorted(changed)
@@ -86,7 +89,7 @@ def name_lines(conn, line_ids: list[int], person_id: int | None) -> list[str]:
     """Say who spoke some lines (or that you don't know), name every line with a voice like theirs, write the facts
     of the recordings that changed again, and return those recordings."""
     named = conn.execute(
-        "update speech_line set person_id = %s, named_by_you = %s where id = any(%s) returning recording_id",
+        "update speech_line set thing_id = %s, named_by_you = %s where id = any(%s) returning recording_id",
         (person_id, person_id is not None, line_ids),
     ).fetchall()
 
@@ -111,7 +114,8 @@ def main() -> int:
 
         for name, lines, yours in conn.execute(
             "select p.name, count(*), count(*) filter (where a.named_by_you) from speech_line a"
-            " join person p on p.id = a.person_id group by p.name order by 2 desc"
+            " join thing t on t.id = a.thing_id join thing p on p.id = coalesce(t.merged_into, t.id)"
+            " group by p.id, p.name order by 2 desc"
         ).fetchall():
             print(f"  {name or '(unnamed)':<24} {lines:>4} lines, {yours} named by you")
 

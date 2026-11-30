@@ -53,7 +53,7 @@ How a question is answered:
   one **place**, or on the move. **location** keeps GPS points over time.
 - A **place** has a name, an optional GPS circle and an optional phone map, and holds **rooms**. Each frame is
   placed in a room. Fields only the phone fills (ARKit positions and maps) are orange.
-- Frames have **caption objects**, **caption texts** and **faces**; each face belongs to a **person**.
+- Frames have **caption objects**, **caption texts** and **faces**; each face belongs to a **person**, which is a **thing** of kind person.
 - **Facts** come from frames or speech and carry the embeddings that search uses.
 - **Chats** keep every **chat message** raw: the question, tool calls, tool results and the answer.
 - **model_call** logs every model call and what made it; **job** tracks a recording while it processes.

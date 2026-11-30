@@ -53,20 +53,22 @@ def person(person_id: int, conn: psycopg.Connection = Depends(connection)) -> di
             "offset_seconds": photo["offset_seconds"],
             "image": image_url(photo["image_path"]),
         }
-        for photo in db.person_photos(conn, person_id)
+        for photo in db.person_photos(conn, found["id"])
     ]
 
-    return {**person_json(found), "photos": photos, "recordings": db.person_recordings(conn, person_id)}
+    return {**person_json(found), "photos": photos, "recordings": db.person_recordings(conn, found["id"])}
 
 
 @router.put("/people/{person_id}")
 def name_person(person_id: int, body: PersonName, conn: psycopg.Connection = Depends(connection)) -> dict:
     """Name or rename a person, then rebuild the facts they appear in."""
     name = body.name.strip() if body.name and body.name.strip() else None
-    exists, old = db.person_name(conn, person_id)
+    person_id = db.person_root(conn, person_id)
 
-    if not exists:
+    if person_id is None:
         raise HTTPException(404, "no such person")
+
+    _, old = db.person_name(conn, person_id)
 
     db.name_person(conn, person_id, name)
 
@@ -82,16 +84,15 @@ def name_person(person_id: int, body: PersonName, conn: psycopg.Connection = Dep
 @router.post("/people/{person_id}/merge")
 def merge_person(person_id: int, body: Merge, conn: psycopg.Connection = Depends(connection)) -> dict:
     """Treat two people as the same person."""
-    exists, _ = db.person_name(conn, person_id)
-    into_exists, _ = db.person_name(conn, body.into)
+    root, into = db.person_root(conn, person_id), db.person_root(conn, body.into)
 
-    if not exists:
+    if root is None:
         raise HTTPException(404, "no such person")
 
-    if person_id == body.into or not into_exists:
+    if into is None or into == root:
         raise HTTPException(422, "merge into a different person who exists")
 
-    start_rebuild(conn, names.merge_person(conn, person_id, body.into))
+    start_rebuild(conn, names.merge_person(conn, root, into))
 
     return {"merged": person_id, "into": body.into}
 
@@ -99,10 +100,13 @@ def merge_person(person_id: int, body: Merge, conn: psycopg.Connection = Depends
 @router.delete("/people/{person_id}")
 def forget_person(person_id: int, conn: psycopg.Connection = Depends(connection)) -> dict:
     """Delete a person and every face of them."""
-    recordings = db.person_recording_ids(conn, person_id)
+    root = db.person_root(conn, person_id)
 
-    if not db.forget_person(conn, person_id):
+    if root is None:
         raise HTTPException(404, "no such person")
+
+    recordings = db.person_recording_ids(conn, root)
+    db.forget_person(conn, root)
 
     conn.commit()
     start_rebuild(conn, recordings)
@@ -118,12 +122,17 @@ class Speaker(BaseModel):
 @router.post("/transcript/speaker")
 def name_speaker(body: Speaker, conn: psycopg.Connection = Depends(connection)) -> dict:
     """Say who spoke some transcript lines; lines with a voice like theirs get the same name."""
-    recordings = voices.name_lines(conn, body.line_ids, body.person_id)
+    person_id = db.person_root(conn, body.person_id) if body.person_id is not None else None
+
+    if body.person_id is not None and person_id is None:
+        raise HTTPException(404, "no such person")
+
+    recordings = voices.name_lines(conn, body.line_ids, person_id)
 
     if not recordings:
         raise HTTPException(404, "no such line")
 
-    return {"lines": body.line_ids, "person_id": body.person_id, "moments": recordings}
+    return {"lines": body.line_ids, "person_id": person_id, "moments": recordings}
 
 
 @router.get("/faces/{face_id}")

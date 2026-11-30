@@ -5,6 +5,8 @@ from pathlib import Path
 
 import psycopg
 
+from server.db.people import remove_faceless_people
+
 
 def frame_position(frame: dict) -> tuple:
     """Return a manifest frame's (x, y, z, yaw, camera), or Nones if the recording had no positions. The camera is the
@@ -231,8 +233,10 @@ def captioned_frames(conn: psycopg.Connection, recording_id: str) -> list[dict]:
         "       (select coalesce(json_agg(json_build_array(t.text, t.surface)), '[]')"
         "          from caption_text t where t.frame_id = f.id)"
         "       ,(select coalesce(json_agg(distinct jsonb_build_object('id', p.id, 'name', p.name, 'face_id',"
-        "          (select f2.id from face f2 where f2.person_id = p.id order by f2.w * f2.h * f2.score desc limit 1))), '[]')"
-        "          from face fc join person p on p.id = fc.person_id where fc.frame_id = f.id)"
+        "          (select f2.id from face f2 join thing t2 on t2.id = f2.thing_id"
+        "            where coalesce(t2.merged_into, t2.id) = p.id order by f2.w * f2.h * f2.score desc limit 1))), '[]')"
+        "          from face fc join thing t on t.id = fc.thing_id join thing p on p.id = coalesce(t.merged_into, t.id)"
+        "         where fc.frame_id = f.id)"
         "  from frame f join recording s on s.id = f.recording_id left join room r on r.id = f.room_id"
         " where f.recording_id = %s and f.captioned_at is not null"
         " order by f.captured_at",
@@ -293,8 +297,10 @@ def transcript_lines(conn: psycopg.Connection, recording_id: str) -> list[dict]:
     """Return the transcript lines with start and end offsets, each spoken by a named person when the voice is known."""
     rows = conn.execute(
         "select a.id, a.start_at, a.offset_seconds, a.offset_seconds + extract(epoch from a.end_at - a.start_at),"
-        "       coalesce(p.name, a.speaker), a.text, a.person_id"
-        "  from speech_line a left join person p on p.id = a.person_id where a.recording_id = %s order by a.start_at",
+        "       coalesce(p.name, a.speaker), a.text, p.id"
+        "  from speech_line a left join thing t on t.id = a.thing_id"
+        "  left join thing p on p.id = coalesce(t.merged_into, t.id)"
+        " where a.recording_id = %s order by a.start_at",
         (recording_id,),
     ).fetchall()
 
@@ -357,8 +363,6 @@ def delete_recording(conn: psycopg.Connection, recording_id: str) -> list[str]:
     conn.execute("delete from glasses_upload where name = any(%s)", (glasses_uploads,))
     conn.execute("delete from job where recording_id = %s", (recording_id,))
     conn.execute("delete from recording where id = %s", (recording_id,))
-    conn.execute(
-        "delete from person p where p.name is null and not exists (select 1 from face f where f.person_id = p.id)"
-    )
+    remove_faceless_people(conn)
 
     return glasses_uploads

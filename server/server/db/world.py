@@ -19,7 +19,7 @@ def forget_world(conn: psycopg.Connection, recording_id: str) -> None:
     ]
     conn.execute("delete from event where recording_id = %s", (recording_id,))
     conn.execute(
-        "delete from thing e where e.id = any(%s) and e.person_id is null"
+        "delete from thing e where e.id = any(%s) and e.kind <> 'person'"
         " and not exists (select 1 from sighting s where s.thing_id = e.id)",
         (list(set(seen)),),
     )
@@ -48,15 +48,6 @@ def new_thing(conn: psycopg.Connection, name: str, details: str | None, frame_id
     return conn.execute(
         "insert into thing (kind, name, details, crop_frame_id, crop_box) values ('object', %s, %s, %s, %s) returning id",
         (name, details or None, frame_id, box),
-    ).fetchone()[0]
-
-
-def person_thing(conn: psycopg.Connection, person_id: int, name: str | None) -> int:
-    """Return the thing of a recognised person, making it the first time they are seen."""
-    return conn.execute(
-        "insert into thing (kind, name, person_id) values ('person', %s, %s)"
-        " on conflict (person_id) where person_id is not null do update set name = excluded.name returning id",
-        (name or "Someone", person_id),
     ).fetchone()[0]
 
 
@@ -253,11 +244,6 @@ def recording_events(conn: psycopg.Connection, recording_id: str) -> list[dict]:
     ]
 
 
-def person_things(conn: psycopg.Connection) -> dict[int, int]:
-    """Return the thing of each person who has one, by person id."""
-    return dict(conn.execute("select person_id, id from thing where person_id is not null").fetchall())
-
-
 def last_seen(conn: psycopg.Connection, fact_id: int, recordings: list[str] | None = None) -> dict | None:
     """Return the latest sighting of the thing or person a fact is about, across its links: when, at which place and
     in which room, where and how it looked."""
@@ -372,8 +358,9 @@ def recording_scenes(conn: psycopg.Connection, recording_id: str) -> list[dict]:
     """Return a recording's scenes in order, each with its times, title, summary, people and frames."""
     rows = conn.execute(
         "select e.id, e.start_at, e.end_at, e.title, e.summary,"
-        "       coalesce((select array_agg(distinct en.name) from sighting s join thing en on en.id = s.thing_id"
-        "                  where s.event_id = e.id and en.kind = 'person'), '{}'),"
+        "       coalesce((select array_agg(distinct p.name) from sighting s join thing en on en.id = s.thing_id"
+        "                  join thing p on p.id = coalesce(en.merged_into, en.id)"
+        "                  where s.event_id = e.id and en.kind = 'person' and p.name is not null), '{}'),"
         "       coalesce((select array_agg(distinct s.frame_id) from sighting s where s.event_id = e.id), '{}')"
         "  from event e where e.recording_id = %s and e.level = 'scene' order by e.start_at",
         (recording_id,),

@@ -47,7 +47,7 @@ def swap_in_rows(conn: psycopg.Connection, table: str, columns: list[str], rows:
 def rename_person(conn: psycopg.Connection, recording_ids: list[str], person_id: int, old: str, new: str) -> None:
     """Swap a person's old name for the new one in what was written about the given recordings, and write their facts
     again."""
-    conn.execute("update thing set name = %s where person_id = %s", (new, person_id))
+    conn.execute("update thing set name = %s where id = %s", (new, person_id))
 
     events = conn.execute(
         "select id, title, summary from event where recording_id = any(%(ids)s) or (level = 'day' and day in"
@@ -83,25 +83,12 @@ def rename_person(conn: psycopg.Connection, recording_ids: list[str], person_id:
     project_recordings(conn, recording_ids)
 
 
-def move_person_thing(conn: psycopg.Connection, person_id: int, into: int) -> None:
-    """Make every sighting of one person's thing belong to the person they are being merged into."""
-    things = dict(conn.execute("select person_id, id from thing where person_id = any(%s)", ([person_id, into],)))
-    moving, staying = things.get(person_id), things.get(into)
-
-    if moving and staying:
-        conn.execute("update sighting set thing_id = %s where thing_id = %s", (staying, moving))
-        conn.execute("delete from thing where id = %s", (moving,))
-    elif moving:
-        conn.execute("update thing set person_id = %s where id = %s", (into, moving))
-
-
 def merge_person(conn: psycopg.Connection, person_id: int, into: int) -> list[str]:
     """Treat two people as one and write the facts of their recordings again; return the recordings that need the model
     again because someone in them now has a name for the first time."""
     (_, name), (_, into_name) = db.person_name(conn, person_id), db.person_name(conn, into)
     recordings, into_recordings = db.person_recording_ids(conn, person_id), db.person_recording_ids(conn, into)
 
-    move_person_thing(conn, person_id, into)
     db.merge_people(conn, person_id, into)
 
     if name and into_name and name != into_name:
@@ -138,6 +125,17 @@ def main() -> int:
 
     with db.connect() as conn:
         rebuild: list[str] = []
+
+        if args.command != "list":
+            args.person_id = db.person_root(conn, args.person_id)
+            into = db.person_root(conn, args.into) if args.command == "merge" else None
+
+            if args.person_id is None or args.command == "merge" and into in (None, args.person_id):
+                print("error: no such person, or the same person twice", file=sys.stderr)
+
+                return 1
+
+            args.into = into
 
         if args.command == "name":
             _, old = db.person_name(conn, args.person_id)

@@ -205,7 +205,9 @@ def transcribe(path: Path, model: str = TRANSCRIBE_MODEL, keywords: list[str] | 
 
 def name_keywords(conn) -> list[str]:
     """Return the names people have been given, as hints for spelling them."""
-    rows = conn.execute("select distinct name from person where name is not null and name <> ''").fetchall()
+    rows = conn.execute(
+        "select distinct name from thing where kind = 'person' and merged_into is null and name <> ''"
+    ).fetchall()
 
     return [name.strip() for (name,) in rows if name.strip() and "<" not in name and ">" not in name]
 
