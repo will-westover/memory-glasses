@@ -249,4 +249,10 @@ def step_text(name: str, arguments: dict | None) -> str:
     """Describe one tool call in plain words."""
     tool = BY_NAME.get(name)
 
-    return tool.step(arguments or {}) if tool else f"Using {name}"
+    if tool is None:
+        return f"Using {name}"
+
+    try:
+        return tool.step(arguments or {})
+    except ValueError:
+        return f"Using {name}"

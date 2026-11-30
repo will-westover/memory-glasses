@@ -172,23 +172,23 @@ def label(thing: dict) -> str:
 
 
 def compare(thing: dict, candidates: list[dict]):
-    """Ask a vision model which candidate, if any, is the same object as the thing. Return (Match, usage)."""
+    """Ask a vision model which candidate, if any, is the same object. Return (Match, usage, shown)."""
     first = crop(thing["image_path"], thing["box"])
     shown = [
-        (number, candidate, crop(candidate["image_path"], candidate["box"]))
-        for number, candidate in enumerate(candidates, start=1)
+        (candidate, image)
+        for candidate in candidates
+        if (image := crop(candidate["image_path"], candidate["box"]))
     ]
-    shown = [(number, candidate, image) for number, candidate, image in shown if image]
 
     if not first or not shown:
-        return None, None
+        return None, None, []
 
     content = [
         {"type": "input_text", "text": f"Just seen: {label(thing)}"},
         {"type": "input_image", "image_url": first, "detail": "low"},
     ]
 
-    for number, candidate, image in shown:
+    for number, (candidate, image) in enumerate(shown, start=1):
         content += [
             {"type": "input_text", "text": f"Candidate {number}: {label(candidate)}"},
             {"type": "input_image", "image_url": image, "detail": "low"},
@@ -202,7 +202,7 @@ def compare(thing: dict, candidates: list[dict]):
         reasoning={"effort": "medium"},
     )
 
-    return response.output_parsed, response.usage
+    return response.output_parsed, response.usage, [candidate for candidate, _ in shown]
 
 
 def link_moment(conn, moment_id: str) -> dict[str, int]:
@@ -232,12 +232,12 @@ def link_moment(conn, moment_id: str) -> dict[str, int]:
     for thing_id, (earlier, reason) in by_spot.items():
         chosen.setdefault(earlier, []).append((thing_id, reason))
 
-    for (thing, candidates), (match, usage) in zip(pairs, results):
+    for (thing, _), (match, usage, shown) in zip(pairs, results):
         if usage is not None:
             llm.log_cost(conn, "link", LINK_MODEL, usage)
 
-        if match and match.certain and match.same_kind and match.same_as and 0 < match.same_as <= len(candidates):
-            chosen.setdefault(candidates[match.same_as - 1]["id"], []).append((thing["id"], match.reason))
+        if match and match.certain and match.same_kind and match.same_as and 0 < match.same_as <= len(shown):
+            chosen.setdefault(shown[match.same_as - 1]["id"], []).append((thing["id"], match.reason))
 
     linked = 0
 

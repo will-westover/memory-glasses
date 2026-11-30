@@ -13,11 +13,6 @@ pub const UPDATE_STATUS_UUID: &str = "6e1f0006-6d65-6d6f-7279-676c61737365";
 pub const VERSION_UUID: &str = "6e1f0007-6d65-6d6f-7279-676c61737365";
 pub const AUTH_UUID: &str = "6e1f0008-6d65-6d6f-7279-676c61737365";
 
-pub const SETTINGS_KEYS: [&str; 11] = [
-    "recording", "frames_per_minute", "display_scale", "display_x", "display_y", "display_brightness",
-    "display_large_text", "display_mirror", "display_flip", "display_pattern", "status",
-];
-
 pub fn crc32(data: &[u8]) -> u32 {
     crc32_continue(0, data)
 }

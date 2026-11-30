@@ -183,9 +183,10 @@ def assign_place(conn, moment_id: str, moment_dir: Path, recognised_place_id: in
     has_map = world_map.is_file() and not (poses_file.is_file() and travelled(load_poses(poses_file)))
     _, lat, lon = db.moment_start_and_location(conn, moment_id)
 
-    if recognised_place_id is not None and has_map:
-        db.save_place(conn, recognised_place_id, keep_map(recognised_place_id, world_map), lat, lon)
-        db.set_moment_place(conn, moment_id, recognised_place_id, True)
+    if recognised_place_id is not None:
+        map_path = keep_map(recognised_place_id, world_map) if has_map else None
+        db.save_place(conn, recognised_place_id, map_path, lat, lon)
+        db.set_moment_place(conn, moment_id, recognised_place_id, has_map)
         return recognised_place_id
 
     place_id = matching_place(conn, moment_id, lat, lon)

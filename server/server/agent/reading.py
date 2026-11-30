@@ -14,7 +14,10 @@ def parse_time(text: str | None) -> datetime | None:
     if not text:
         return None
 
-    at = datetime.fromisoformat(text)
+    try:
+        at = datetime.fromisoformat(text)
+    except ValueError as error:
+        raise ValueError(f"bad time: {text}") from error
 
     return at if at.tzinfo else at.astimezone()
 

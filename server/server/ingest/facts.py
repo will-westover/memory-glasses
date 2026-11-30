@@ -204,8 +204,18 @@ def save_world(conn, moment_id: str, facts: list[dict], known: list[dict], thing
         for item in known
         for frame, place, details, source, scene, box in item["sightings"]
     ]
+    at_by_frame = {fact["frame_id"]: fact["at"] for fact in facts if fact["kind"] == "frame"}
     rows += [
-        (people[fact["person_id"]], frame_id, scenes.get(fact["scene"]), fact["at"], None, None, None, "seen")
+        (
+            people[fact["person_id"]],
+            frame_id,
+            scenes.get(fact["scene"]),
+            at_by_frame.get(frame_id, fact["at"]),
+            None,
+            None,
+            None,
+            "seen",
+        )
         for fact in facts
         if fact.get("person_id")
         for frame_id in fact["frame_ids"]

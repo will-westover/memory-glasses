@@ -22,6 +22,13 @@ def job_task(conn: psycopg.Connection, job_id) -> dict | None:
     return row[0] if row else None
 
 
+def job_status(conn: psycopg.Connection, job_id) -> str | None:
+    """Return a job's status, or None if there is no such job."""
+    row = conn.execute("select status from job where id = %s", (job_id,)).fetchone()
+
+    return row[0] if row else None
+
+
 def update_job(conn: psycopg.Connection, job_id, **fields) -> None:
     """Change a job's status, step, moment or error."""
     names = ", ".join(f"{name} = %({name})s" for name in fields)

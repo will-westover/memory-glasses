@@ -86,9 +86,13 @@ def instructions(conn, notes: str, moments: list[str] | None = None) -> str:
     """Return the instructions with the time, the recordings and the notes for this way of answering."""
     now = datetime.now().astimezone()
 
-    return INSTRUCTIONS.format(now=f"{now:%A %d %B %Y %H:%M} (UTC{now:%z})", recordings=recordings_text(conn, moments)) + notes
+    return (
+        INSTRUCTIONS.replace("{now}", f"{now:%A %d %B %Y %H:%M} (UTC{now:%z})")
+        .replace("{recordings}", recordings_text(conn, moments))
+        + notes
+    )
 
 
 def tool_notes(tools: list) -> str:
     """Return the notes for answering with tools, naming each tool and when to use it."""
-    return TOOL_NOTES.format(tools="\n".join(f"- {tool.name}: {tool.guide}" for tool in tools))
+    return TOOL_NOTES.replace("{tools}", "\n".join(f"- {tool.name}: {tool.guide}" for tool in tools))

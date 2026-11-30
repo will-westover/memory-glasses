@@ -34,10 +34,6 @@ def video_path(moment_id: str, download: bool = True):
     return storage.local_copy(path)
 
 
-def has_video(moment_id: str) -> bool:
-    return video_path(moment_id, download=False) is not None
-
-
 def current_extras(moment_id: str) -> dict:
     """Return the extra files kept with a moment, by name."""
     folder = MOMENTS_DIR / moment_id

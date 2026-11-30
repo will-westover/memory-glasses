@@ -459,7 +459,9 @@ struct PeopleChips: View {
                 HStack(spacing: 8) {
                     ForEach(people, id: \.self) { person in
                         NavigationLink {
-                            PeopleView()
+                            PersonView(person: Person(id: person.id, name: person.name, faces: 0,
+                                                      firstSeen: .distantPast, lastSeen: .distantPast, face: person.face),
+                                       others: [])
                         } label: {
                             HStack(spacing: 8) {
                                 FaceImage(path: person.face, size: 28)

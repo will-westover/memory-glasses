@@ -26,16 +26,23 @@ actor FrameUploader {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    func enqueue(_ frame: ReceivedFrame) {
+    func enqueue(_ frame: ReceivedFrame) -> Bool {
         fileSequence += 1
         let name = String(format: "%.3f-%06d-%@-%u.jpg", Date().timeIntervalSince1970, fileSequence, frame.recording, frame.number)
-        try? frame.jpeg.write(to: folder.appendingPathComponent(name))
+
+        do {
+            try frame.jpeg.write(to: folder.appendingPathComponent(name))
+        } catch {
+            return false
+        }
 
         var waiting = queued()
 
         while freeSpace() < Self.spaceToLeaveFree, waiting.count > 1 {
             try? FileManager.default.removeItem(at: waiting.removeFirst())
         }
+
+        return true
     }
 
     private func freeSpace() -> Int64 {

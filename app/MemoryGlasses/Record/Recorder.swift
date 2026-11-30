@@ -147,10 +147,19 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
         }
 
         stage = .recording
+
+        Task { @MainActor in
+            LocationTrail.shared.start()
+        }
     }
 
     func stop(framesPerMinute: Double) {
         stage = .finishing
+
+        Task { @MainActor in
+            await LocationTrail.shared.send()
+            LocationTrail.shared.stop()
+        }
 
         queue.async {
             self.isRecording = false

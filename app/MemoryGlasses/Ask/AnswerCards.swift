@@ -271,10 +271,10 @@ final class Dictation {
             request.shouldReportPartialResults = true
             request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
 
-            Self.tap(engine.inputNode, into: request)
-
             engine.prepare()
             try engine.start()
+
+            Self.tap(engine.inputNode, into: request)
 
             self.request = request
             listening = true

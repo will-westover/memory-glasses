@@ -169,25 +169,33 @@ def answer_stream(conversation_id: UUID, body: ChatQuestion, history: list, fram
     """Yield each step and piece of the answer as server-sent events, then store the turn and send it."""
     with db.pool().connection() as conn:
         replies = None
+        turn = None
 
         try:
-            for kind, payload in answer_events(conn, body.question, history=history, frame=frame):
-                if kind == "result":
-                    replies = payload["messages"]
-                elif kind == "step":
-                    images = [image_url(path) for path in payload["image_paths"]]
-                    yield sse_event("step", {"kind": payload["kind"], "text": payload["text"], "images": images})
-                else:
-                    yield sse_event(kind, payload)
-        except Exception as error:
-            conn.rollback()
-            replies = failure_messages(error)
-            yield sse_event("error", {"message": f"The answer failed: {error}"})
+            try:
+                for kind, payload in answer_events(conn, body.question, history=history, frame=frame):
+                    if kind == "result":
+                        replies = payload["messages"]
+                    elif kind == "step":
+                        images = [image_url(path) for path in payload["image_paths"]]
+                        yield sse_event("step", {"kind": payload["kind"], "text": payload["text"], "images": images})
+                    else:
+                        yield sse_event(kind, payload)
+            except Exception as error:
+                conn.rollback()
+                replies = failure_messages(error)
+                yield sse_event("error", {"message": f"The answer failed: {error}"})
 
-        turn = save_turn(conn, conversation_id, [question_message, *replies])
-        conn.commit()
+            turn = save_turn(conn, conversation_id, [question_message, *replies])
+            conn.commit()
+            yield sse_event("done", jsonable_encoder(turn))
+        except GeneratorExit:
+            if turn is None and replies is not None:
+                turn = save_turn(conn, conversation_id, [question_message, *replies])
+                conn.commit()
+                give_title(conversation_id, body.question, (turn["answer"] or {}).get("answer"))
 
-        yield sse_event("done", jsonable_encoder(turn))
+            raise
 
     give_title(conversation_id, body.question, (turn["answer"] or {}).get("answer"))
 

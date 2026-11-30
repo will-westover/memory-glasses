@@ -66,8 +66,11 @@ def process_ended_recordings() -> list[str]:
             db.close_recording(conn, name, job_id)
 
             if job_id is not None:
-                start_job(conn, job_id)
-                started.append(name)
+                try:
+                    start_job(conn, job_id)
+                    started.append(name)
+                except Exception:
+                    continue
 
         conn.commit()
 
@@ -86,6 +89,12 @@ def process_glasses(job_id, task: dict) -> None:
     except Exception as error:
         with db.connect() as conn:
             db.update_job(conn, job_id, status="failed", error=str(error))
+
+        return
+
+    if not videos:
+        with db.connect() as conn:
+            db.update_job(conn, job_id, status="failed", error="no photos to process")
 
         return
 

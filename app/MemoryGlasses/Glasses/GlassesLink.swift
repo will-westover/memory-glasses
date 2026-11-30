@@ -108,7 +108,7 @@ final class GlassesLink: NSObject {
 
         Task { @MainActor in
             while true {
-                if await self.uploader.waiting() > 0 {
+                if await self.uploader.waiting() > 0 || self.recording != nil {
                     await self.uploadQueuedFrames()
                 }
 
@@ -137,6 +137,10 @@ final class GlassesLink: NSObject {
         Task { @MainActor in
             await self.uploadQueuedFrames()
             await self.reportEndedRecordings()
+
+            if self.recording == nil {
+                LocationTrail.shared.stop()
+            }
         }
     }
 
@@ -146,7 +150,7 @@ final class GlassesLink: NSObject {
             let done: RecordingEnded? = try? await API.current.send("/glasses/recordings/\(id)/end", method: "POST",
                                                                     body: [String: String]())
 
-            if done != nil {
+            if let done, !done.ended.isEmpty {
                 recordingsToEnd.remove(id)
             }
         }
@@ -214,21 +218,25 @@ final class GlassesLink: NSObject {
         partialFrame = nil
 
         guard frame.data.count == frame.length, CRC32.of(frame.data) == expectedCRC else {
-            acknowledge(frame.number)
             return
         }
+
+        let beganRecording = recording == nil
 
         if frame.recording != recording {
             recording = frame.recording
             photosSent = 0
         }
 
-        recordingsToEnd.remove(frame.recording)
-
         let received = ReceivedFrame(recording: frame.recording, number: frame.number, jpeg: frame.data)
 
         Task { @MainActor in
-            await self.uploader.enqueue(received)
+            if beganRecording, self.recording != nil {
+                LocationTrail.shared.start()
+            }
+
+            guard await self.uploader.enqueue(received) else { return }
+
             self.acknowledge(received.number)
             await self.uploadQueuedFrames()
         }

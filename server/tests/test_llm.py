@@ -1,6 +1,6 @@
 import pytest
 
-from server.shared.llm import MINUTE_PRICES, PRICES, cost_usd, require_price
+from server.shared.llm import MINUTE_PRICES, PRICES, UnknownModelPrice, cost_usd, require_price
 
 
 def test_cost_adds_input_and_output_at_their_own_prices():
@@ -15,7 +15,7 @@ def test_cached_tokens_are_part_of_input_and_cost_less():
 
 
 def test_unknown_model_is_stopped_before_any_call():
-    with pytest.raises(SystemExit):
+    with pytest.raises(UnknownModelPrice):
         require_price("no-such-model")
 
 

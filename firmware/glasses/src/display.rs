@@ -72,6 +72,14 @@ impl Display {
     }
 
     pub fn set_look(&mut self, look: Look) {
+        let look = Look {
+            scale: finite_clamp(look.scale, 0.3, 1.0, 1.0),
+            offset_x: finite_clamp(look.offset_x, -1.0, 1.0, 0.0),
+            offset_y: finite_clamp(look.offset_y, -1.0, 1.0, 0.0),
+            brightness: finite_clamp(look.brightness, 0.05, 1.0, 1.0),
+            ..look
+        };
+
         if look == self.look {
             return;
         }
@@ -98,7 +106,8 @@ impl Display {
     }
 
     pub fn text_area(&self) -> (Point, i32, i32) {
-        let (width, height) = ((128.0 * self.look.scale).round() as i32, (64.0 * self.look.scale).round() as i32);
+        let width = (128.0 * self.look.scale).round().max(1.0) as i32;
+        let height = (64.0 * self.look.scale).round().max(1.0) as i32;
         let x = (128 - width) / 2 + ((128 - width) as f64 / 2.0 * self.look.offset_x).round() as i32;
         let y = (64 - height) / 2 + ((64 - height) as f64 / 2.0 * self.look.offset_y).round() as i32;
 
@@ -156,4 +165,8 @@ impl Display {
 
         let _ = screen.flush();
     }
+}
+
+fn finite_clamp(value: f64, min: f64, max: f64, fallback: f64) -> f64 {
+    if value.is_finite() { value.clamp(min, max) } else { fallback }
 }

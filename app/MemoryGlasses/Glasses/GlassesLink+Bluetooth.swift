@@ -22,6 +22,11 @@ extension GlassesLink: CBCentralManagerDelegate {
 
         peripheral = restored
         restored.delegate = self
+
+        if restored.state == .connected {
+            state = .connected
+            restored.discoverServices([Self.service])
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover found: CBPeripheral,

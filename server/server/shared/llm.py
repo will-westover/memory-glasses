@@ -18,10 +18,14 @@ MINUTE_PRICES = json.loads(PRICES_FILE.read_text()).get("usd_per_minute", {})
 COLLECTED_CALL_IDS: contextvars.ContextVar[list[int] | None] = contextvars.ContextVar("collected", default=None)
 
 
+class UnknownModelPrice(Exception):
+    """The model has no price in prices.json."""
+
+
 def require_price(model: str) -> None:
     """Stop before any call is paid for if the model has no price."""
     if model not in PRICES and model not in MINUTE_PRICES:
-        raise SystemExit(f"error: no price for {model}. Add it to {PRICES_FILE}")
+        raise UnknownModelPrice(f"no price for {model}. Add it to {PRICES_FILE}")
 
 
 MAX_RETRIES = 6

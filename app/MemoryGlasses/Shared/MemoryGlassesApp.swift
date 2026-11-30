@@ -42,7 +42,6 @@ struct MemoryGlassesApp: App {
             .onOpenURL { pairing = Pairing(url: $0) }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 if phase == .active {
-                    LocationTrail.shared.start()
                     Task { try? await API.current.wake() }
                 }
             }

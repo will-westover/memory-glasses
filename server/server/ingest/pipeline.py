@@ -44,7 +44,7 @@ def process(
         conn.commit()
 
         on_step(STEPS[1])
-        transcript.transcribe_moment(conn, moment_id)
+        transcript.transcribe_moment(conn, moment_id, redo=replace and not reuse_frames)
         voices.spread_names(conn, moment_id)
         conn.commit()
 

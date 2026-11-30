@@ -129,6 +129,8 @@ def rename_place(conn: psycopg.Connection, moment_ids: list[str], old: str, new:
 
 
 def main() -> int:
+    from server.ingest.facts import build_facts
+
     parser = argparse.ArgumentParser(description="Name, merge and forget people.")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -147,19 +149,36 @@ def main() -> int:
     args = parser.parse_args()
 
     with db.connect() as conn:
+        rebuild: list[str] = []
+
         if args.command == "name":
             _, old = db.person_name(conn, args.person_id)
             db.name_person(conn, args.person_id, args.name)
 
-            if old:
+            if old and old != args.name:
                 rename_person(conn, db.person_moments(conn, args.person_id), args.person_id, old, args.name)
+            elif not old:
+                rebuild = db.person_moments(conn, args.person_id)
         elif args.command == "merge":
+            (_, name), (_, into_name) = db.person_name(conn, args.person_id), db.person_name(conn, args.into)
+            moments, into_moments = db.person_moments(conn, args.person_id), db.person_moments(conn, args.into)
             move_person_entity(conn, args.person_id, args.into)
             db.merge_people(conn, args.person_id, args.into)
+
+            if name and into_name and name != into_name:
+                rename_person(conn, moments, args.into, name, into_name)
+            elif name and not into_name:
+                rebuild = into_moments
+            elif into_name and not name:
+                rebuild = moments
         elif args.command == "forget":
+            rebuild = db.person_moments(conn, args.person_id)
             db.forget_person(conn, args.person_id)
 
         conn.commit()
+
+        for moment_id in rebuild:
+            build_facts(conn, moment_id)
 
         for person in db.list_people(conn):
             print(

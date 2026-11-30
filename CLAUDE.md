@@ -80,9 +80,9 @@ Everything else is your call.
   the room changes, the photos stop looking alike, there is a 30 s gap or two minutes pass.
 - A thing seen again at the same place is linked to the earlier one (`entity.merged_into`), never moved, so a link can
   be undone. Rebuilding a moment's facts makes its things again and links them afresh.
-- The phone keeps a place-level location trail from when the app is opened; points from while the glasses are
-  connected (and one a minute while photos arrive) go to
-  `phone_location`; a recording with no location of its own takes the points from while it ran.
+- The phone keeps a place-level location trail only while a glasses or in-app recording is running (not while the
+  app is merely open); points go to `phone_location`, and a recording with no location of its own takes the points
+  from while it ran.
 - A moment is filed at the place the phone's map recognised, else the place whose frames look most alike (average
   embedding at least 0.75); for now each moment is one segment. Rooms come from one model call per moment, then a
   vote of frames within 1.5 m.

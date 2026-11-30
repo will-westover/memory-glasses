@@ -850,7 +850,6 @@ dependencies = [
  "embuild",
  "esp-idf-svc",
  "esp32-nimble",
- "heapless",
  "log",
  "protocol",
  "serde_json",

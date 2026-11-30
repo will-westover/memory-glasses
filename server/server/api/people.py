@@ -77,10 +77,15 @@ def name_person(person_id: int, body: PersonName, conn: psycopg.Connection = Dep
 @router.post("/people/{person_id}/merge")
 def merge_person(person_id: int, body: Merge, conn: psycopg.Connection = Depends(connection)) -> dict:
     """Treat two people as the same person."""
-    if person_id == body.into or not db.person_moments(conn, body.into):
+    exists, name = db.person_name(conn, person_id)
+    into_exists, into_name = db.person_name(conn, body.into)
+
+    if not exists:
+        raise HTTPException(404, "no such person")
+
+    if person_id == body.into or not into_exists:
         raise HTTPException(422, "merge into a different person who exists")
 
-    (_, name), (_, into_name) = db.person_name(conn, person_id), db.person_name(conn, body.into)
     moments, into_moments = db.person_moments(conn, person_id), db.person_moments(conn, body.into)
 
     names.move_person_entity(conn, person_id, body.into)

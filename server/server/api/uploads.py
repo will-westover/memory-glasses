@@ -38,6 +38,11 @@ def finish_upload(job_id: UUID, conn: psycopg.Connection = Depends(connection)) 
     if task is None or task.get("kind") != "upload":
         raise HTTPException(404, "no such upload")
 
+    status = db.job_status(conn, job_id)
+
+    if status != "uploading":
+        raise HTTPException(409, f"upload is {status}, not waiting for files")
+
     if not storage.exists(UPLOADS_DIR / str(job_id) / task["video"]):
         raise HTTPException(409, "the video hasn't arrived yet")
 

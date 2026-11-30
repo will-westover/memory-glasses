@@ -22,8 +22,10 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
     private var lastPointAt = Date.distantPast
     private var sending = false
     private var started = false
+    private var users = 0
 
     func start() {
+        users += 1
         guard !started else { return }
 
         started = true
@@ -38,6 +40,15 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
         }
 
         manager.startUpdatingLocation()
+    }
+
+    func stop() {
+        users = max(0, users - 1)
+        guard users == 0, started else { return }
+
+        started = false
+        manager.allowsBackgroundLocationUpdates = false
+        manager.stopUpdatingLocation()
     }
 
     func send() async {
@@ -67,16 +78,15 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             for location in locations where location.horizontalAccuracy >= 0 {
                 self.latest = location
-
-                if GlassesLink.shared.state == .connected {
-                    self.keep(location, at: location.timestamp)
-                }
+                self.keep(location, at: location.timestamp)
             }
         }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
+            guard self.started else { return }
+
             if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
                 manager.allowsBackgroundLocationUpdates = true
             }

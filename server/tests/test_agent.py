@@ -39,3 +39,4 @@ def test_an_unknown_tool_or_bad_arguments_give_an_error_not_a_crash():
     assert run_tool(asking, "teleport", {})[0].startswith("error")
     assert run_tool(asking, "search", None)[0].startswith("error")
     assert run_tool(asking, "timeline", {"start": None, "end": None})[0].startswith("error")
+    assert run_tool(asking, "timeline", {"start": "not-a-time", "end": "2026-01-01T12:00:00"})[0].startswith("error")
