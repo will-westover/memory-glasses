@@ -41,50 +41,23 @@ struct MomentView: View {
         .toolbar {
             if let detail, detail.hasMesh || path.count > 1 || detail.hasVideo {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        if detail.hasMesh {
-                            Button { showingRoom = true } label: { Label("View in 3D", systemImage: "cube.transparent") }
-                        }
-
-                        if path.count > 1 {
-                            Button { showingMap = true } label: { Label("Where you went", systemImage: "map") }
-                        }
-
-                        if detail.hasVideo {
-                            Button { addingPhotos = true } label: { Label("Add photos", systemImage: "photo.stack") }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .accessibilityLabel("More")
+                    MomentMoreMenu(hasMesh: detail.hasMesh, hasPath: path.count > 1, hasVideo: detail.hasVideo,
+                                   showRoom: { showingRoom = true }, showMap: { showingMap = true },
+                                   addPhotos: { addingPhotos = true })
                 }
             }
         }
         .sheet(isPresented: $showingMap) {
             if let detail {
-                NavigationStack {
-                    PathMap(points: path, frames: detail.frames, index: $index)
-                        .padding()
-                        .navigationTitle(detail.place?.name.map { "Where you went in \($0)" } ?? "Where you went")
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-                .presentationDetents([.medium, .large])
+                WhereYouWentSheet(path: path, frames: detail.frames, placeName: detail.place?.name, index: $index)
             }
         }
         .sheet(isPresented: $addingPhotos) {
             if let detail {
-                NavigationStack {
-                    ScrollView {
-                        AddFramesControl(momentId: link.id, currentRate: detail.framesPerMinute ?? 30) {
-                            addingPhotos = false
-                            await load()
-                        }
-                        .padding(20)
-                    }
-                    .navigationTitle("Add photos")
-                    .navigationBarTitleDisplayMode(.inline)
+                AddPhotosSheet(momentId: link.id, currentRate: detail.framesPerMinute ?? 30) {
+                    addingPhotos = false
+                    await load()
                 }
-                .presentationDetents([.medium])
             }
         }
         .task { await load() }
@@ -101,7 +74,8 @@ struct MomentView: View {
         let offset = currentOffset(detail)
 
         return VStack(alignment: .leading, spacing: 28) {
-            header(detail, chapters: chapters)
+            MomentHeader(startedAt: link.startedAt, title: detail.title, place: detail.place?.name,
+                         length: length(detail, chapters))
                 .padding(.horizontal, 20)
 
             if !detail.frames.isEmpty {
@@ -117,15 +91,8 @@ struct MomentView: View {
                             .padding(.horizontal, 20)
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        PeopleChips(people: frame.people)
-
-                        Text(KeywordMatch.emphasize(frame.short ?? firstSentence(frame.summary),
-                                                    emphasisWords(at: frame.offsetSeconds)))
-                            .font(.body)
-                            .lineSpacing(2)
-                    }
-                    .padding(.horizontal, 20)
+                    FrameCaption(frame: frame, emphasis: emphasisWords(at: frame.offsetSeconds))
+                        .padding(.horizontal, 20)
                 }
             }
 
@@ -135,9 +102,12 @@ struct MomentView: View {
                         SectionTitle("Scenes")
 
                         ForEach(chapters) { chapter in
-                            chapterRow(chapter, open: chapterContaining(offset, in: chapters)?.id == chapter.id || focused?.id == chapter.id,
-                                       lines: detail.transcript.sentences.filter { chapterContaining($0.start, in: chapters)?.id == chapter.id },
-                                       detail: detail)
+                            SceneRow(chapter: chapter,
+                                     open: chapterContaining(offset, in: chapters)?.id == chapter.id || focused?.id == chapter.id,
+                                     focusedHere: focused?.id == chapter.id,
+                                     lines: detail.transcript.sentences.filter { chapterContaining($0.start, in: chapters)?.id == chapter.id },
+                                     jump: { jump(to: chapter, in: detail.frames) },
+                                     lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
                         }
                     }
                 }
@@ -145,108 +115,18 @@ struct MomentView: View {
                 let outside = detail.transcript.sentences.filter { chapterContaining($0.start, in: chapters) == nil }
 
                 if !outside.isEmpty {
-                    transcript(outside, title: chapters.isEmpty ? "What was said" : "Also said", hasVideo: detail.hasVideo)
+                    TranscriptSection(lines: outside, title: chapters.isEmpty ? "What was said" : "Also said",
+                                      isExpanded: $showTranscript, lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
                 }
             }
             .padding(.horizontal, 20)
         }
     }
 
-    private func header(_ detail: MomentDetail, chapters: [Chapter]) -> some View {
-        let when = link.startedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
-        let facts = [when, detail.place?.name, spokenLength(length(detail, chapters))].compactMap { $0 }
-
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(detail.title ?? link.startedAt.formatted(.dateTime.weekday(.wide).hour().minute()))
-                .font(.title3.weight(.semibold))
-
-            Text(facts.joined(separator: " · "))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func chapterRow(_ chapter: Chapter, open: Bool, lines: [SpokenLine], detail: MomentDetail) -> some View {
-        let focusedHere = focused?.id == chapter.id
-
-        return VStack(alignment: .leading, spacing: 10) {
-            Button { jump(to: chapter, in: detail.frames) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(chapter.end - chapter.start < 1 ? clock(chapter.start) : "\(clock(chapter.start))–\(clock(chapter.end))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 78, alignment: .leading)
-
-                    Text(chapter.label)
-                        .font(.subheadline.weight(open ? .semibold : .regular))
-                        .lineLimit(open ? 2 : 1)
-                        .multilineTextAlignment(.leading)
-
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if open {
-                Text(KeywordMatch.emphasize(chapter.text, focusedHere ? router.focusWords : []))
-                    .font(.subheadline)
-                    .lineSpacing(3)
-
-                ForEach(lines, id: \.self) { line in
-                    spokenLine(line, hasVideo: detail.hasVideo)
-                }
-            }
-        }
-        .padding(12)
-        .background(open ? (focusedHere ? Color.yellow.opacity(0.18) : Color(.secondarySystemBackground)) : .clear,
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(.snappy, value: open)
-        .id("chapter-\(chapter.id)")
-    }
-
-    private func spokenLine(_ line: SpokenLine, hasVideo: Bool) -> some View {
-        let spoken = isFocusedLine(line)
-
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if hasVideo {
-                Button { playingFrom = line.start } label: {
-                    Image(systemName: "play.circle")
-                        .font(.subheadline)
-                }
-                .accessibilityLabel("Play from \(clock(line.start))")
-            }
-
-            Text(clock(line.start))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 2) {
-                if let speaker = line.speaker {
-                    Text(speaker)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-
-                Text(KeywordMatch.emphasize(line.text, spoken ? router.focusWords : []))
-                    .font(.subheadline)
-            }
-        }
-        .contextMenu {
-            if !line.ids.isEmpty {
-                Menu("Who said this?") {
-                    ForEach(people) { person in
-                        Button(person.label) { Task { await nameSpeaker(of: line, person.id) } }
-                    }
-
-                    Button("Not sure") { Task { await nameSpeaker(of: line, nil) } }
-                }
-            }
-        }
-        .padding(spoken ? 8 : 0)
-        .background(spoken ? Color.yellow.opacity(0.18) : .clear,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .id("line-\(line.start)")
+    private func lineRow(_ line: SpokenLine, hasVideo: Bool) -> SpokenLineRow {
+        SpokenLineRow(line: line, spoken: isFocusedLine(line), people: people,
+                      play: hasVideo ? { playingFrom = $0 } : nil,
+                      nameSpeaker: { await nameSpeaker(of: line, $0) })
     }
 
     private func chapters(of detail: MomentDetail) -> [Chapter] {
@@ -286,26 +166,6 @@ struct MomentView: View {
                 ?? nearest(chapter.start, in: frames) else { return }
 
         withAnimation(.snappy) { index = position }
-    }
-
-    private func firstSentence(_ text: String) -> String {
-        guard let end = text.firstIndex(where: { ".!?".contains($0) }) else { return text }
-
-        return String(text[...end])
-    }
-
-    private func transcript(_ lines: [SpokenLine], title: String, hasVideo: Bool) -> some View {
-        DisclosureGroup(isExpanded: $showTranscript) {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(lines, id: \.self) { line in
-                    spokenLine(line, hasVideo: hasVideo)
-                }
-            }
-            .padding(.top, 10)
-        } label: {
-            Label(title, systemImage: "waveform")
-                .font(.subheadline.weight(.medium))
-        }
     }
 
     private var focused: Fact? {
@@ -404,76 +264,5 @@ struct MomentView: View {
         } catch {
             problem = error.localizedDescription
         }
-    }
-}
-
-struct TrailPill: View {
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        if let trail = router.trail {
-            HStack(spacing: 10) {
-                Button {
-                    trail.fromSearch ? router.clearTrail() : router.backToChat()
-                } label: {
-                    Label(trail.fromSearch ? "Done" : "Back to chat",
-                          systemImage: trail.fromSearch ? "xmark" : "chevron.left")
-                        .font(.subheadline.weight(.semibold))
-                }
-
-                Spacer()
-
-                if trail.sources.count > 1 {
-                    Button { router.stepSource(by: -1) } label: { Image(systemName: "chevron.left") }
-                        .disabled(trail.index == 0)
-                        .accessibilityLabel("Previous source")
-
-                    Text("\(trail.fromSearch ? "Result" : "Source") \(trail.index + 1) of \(trail.sources.count)")
-                        .font(.subheadline.monospacedDigit())
-
-                    Button { router.stepSource(by: 1) } label: { Image(systemName: "chevron.right") }
-                        .disabled(trail.index == trail.sources.count - 1)
-                        .accessibilityLabel("Next source")
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .padding(.horizontal, 16)
-            .padding(.bottom, 4)
-        }
-    }
-}
-
-struct MarkerStrip: View {
-    let duration: Double
-    let marks: [(number: Int, offset: Double)]
-
-    var body: some View {
-        GeometryReader { space in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color(.tertiarySystemFill))
-                    .frame(height: 4)
-
-                ForEach(marks, id: \.number) { mark in
-                    Text("\(mark.number)")
-                        .font(.system(size: 9, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.black)
-                        .frame(width: 15, height: 15)
-                        .background(Color.yellow, in: Circle())
-                        .offset(x: position(mark.offset, width: space.size.width))
-                }
-            }
-            .frame(height: 16)
-        }
-        .frame(height: 16)
-    }
-
-    private func position(_ offset: Double, width: CGFloat) -> CGFloat {
-        let share = duration > 0 ? min(max(offset / duration, 0), 1) : 0
-
-        return share * (width - 15)
     }
 }

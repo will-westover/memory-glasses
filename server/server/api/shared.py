@@ -28,8 +28,6 @@ UPLOAD_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,40}$")
 MIN_DISPLAY_SCALE = 0.3
 
 
-
-
 class ChatQuestion(BaseModel):
     question: str = Field(min_length=1)
     frame_id: int | None = None

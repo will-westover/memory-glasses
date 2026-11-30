@@ -1,5 +1,12 @@
 import Foundation
 
+struct FirmwareRelease: Decodable {
+    let version: String
+    let size: Int
+    let crc32: UInt32
+    let url: String
+}
+
 extension GlassesLink {
     @MainActor
     func startUpdate() async {
@@ -153,5 +160,4 @@ extension GlassesLink {
             await startUpdate()
         }
     }
-
 }

@@ -1,6 +1,6 @@
 import wave
 
-from server.api.recordings import audio_clip
+from server.api.media import audio_clip
 from server.shared.storage import read_range
 
 

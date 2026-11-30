@@ -9,7 +9,7 @@ use esp_idf_svc::wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configura
 
 use crate::display::Display;
 use crate::state::{new_recording_id, State, StorageUpload};
-use crate::take_photo;
+use crate::camera::take_photo;
 
 pub const WIFI_NAME: &str = env!("GLASSES_WIFI_NAME");
 pub const WIFI_PASSWORD: &str = env!("GLASSES_WIFI_PASSWORD");
@@ -164,6 +164,17 @@ impl Online {
             return true;
         }
 
+        if !self.join(display) {
+            return false;
+        }
+
+        let recording_id = state.recording_id.clone();
+        self.refresh_settings(state, display, &recording_id);
+
+        true
+    }
+
+    fn join(&mut self, display: &mut Display) -> bool {
         display.show(&["WiFi..."]);
 
         if let Err(error) = join_wifi(&mut self.wifi) {
@@ -178,61 +189,69 @@ impl Online {
 
         self.wifi_joined = true;
 
-        if let Some(reply) = fetch_settings(&mut self.server_connection, &state.recording_id) {
+        true
+    }
+
+    fn refresh_settings(&mut self, state: &mut State, display: &mut Display, recording_id: &str) {
+        if let Some(reply) = fetch_settings(&mut self.server_connection, recording_id) {
             self.upload = state.apply_settings(&reply, display).flatten();
         }
-
-        true
     }
 
     pub fn record_one_by_wifi(&mut self, state: &mut State, display: &mut Display) {
         if !state.recording || state.frames_per_minute <= 0.0 {
-            display.show(&[if state.recording { "No pics" } else { "Paused" }]);
-
-            if let Some(ended) = state.recording_to_end.take() {
-                let _ = server_request(&mut self.server_connection, Method::Post, &format!("/glasses/recordings/{ended}/end"), &[], &[]);
-            }
-
-            thread::sleep(PAUSED_POLL);
-
-            let settings_recording_id = if state.recording { state.recording_id.clone() } else { new_recording_id() };
-            if let Some(reply) = fetch_settings(&mut self.server_connection, &settings_recording_id) {
-                self.upload = state.apply_settings(&reply, display).flatten();
-            }
-
+            self.wait_while_paused(state, display);
             return;
         }
 
         let started = Instant::now();
-        let mut problem = String::new();
-
-        match take_photo() {
-            Some((jpeg, _, _)) => match upload_frame_logged(&mut self.server_connection, &mut self.storage_connection, &state.recording_id, &jpeg,
-                                                   self.upload.take()) {
-                Ok((200, reply)) => {
-                    state.frames_sent += 1;
-                    self.upload = state.apply_settings(&reply, display).flatten();
-                }
-                Ok((status, _)) => {
-                    println!("server said {status}");
-                    problem = format!("Err {status}");
-                }
-                Err(error) => {
-                    println!("upload failed: {error}");
-                    problem = "No net".to_string();
-
-                    if !self.wifi.is_connected().unwrap_or(false) {
-                        self.wifi_joined = false;
-                    }
-                }
-            },
-            None => problem = "No pic".to_string(),
-        }
+        let problem = self.send_photo(state, display);
 
         display.show(&[&format!("Rec {}", state.frames_sent), &problem]);
 
         if state.recording && state.frames_per_minute > 0.0 {
             thread::sleep(state.frame_interval().saturating_sub(started.elapsed()));
+        }
+    }
+
+    fn wait_while_paused(&mut self, state: &mut State, display: &mut Display) {
+        display.show(&[if state.recording { "No pics" } else { "Paused" }]);
+
+        if let Some(ended) = state.recording_to_end.take() {
+            let _ = server_request(&mut self.server_connection, Method::Post, &format!("/glasses/recordings/{ended}/end"), &[], &[]);
+        }
+
+        thread::sleep(PAUSED_POLL);
+
+        let settings_recording_id = if state.recording { state.recording_id.clone() } else { new_recording_id() };
+        self.refresh_settings(state, display, &settings_recording_id);
+    }
+
+    fn send_photo(&mut self, state: &mut State, display: &mut Display) -> String {
+        let Some((jpeg, _, _)) = take_photo() else {
+            return "No pic".to_string();
+        };
+
+        match upload_frame_logged(&mut self.server_connection, &mut self.storage_connection, &state.recording_id, &jpeg,
+                                  self.upload.take()) {
+            Ok((200, reply)) => {
+                state.frames_sent += 1;
+                self.upload = state.apply_settings(&reply, display).flatten();
+                String::new()
+            }
+            Ok((status, _)) => {
+                println!("server said {status}");
+                format!("Err {status}")
+            }
+            Err(error) => {
+                println!("upload failed: {error}");
+
+                if !self.wifi.is_connected().unwrap_or(false) {
+                    self.wifi_joined = false;
+                }
+
+                "No net".to_string()
+            }
         }
     }
 }

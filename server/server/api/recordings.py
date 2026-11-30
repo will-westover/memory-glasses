@@ -1,9 +1,7 @@
 """Recordings: the list, one recording's page, and its audio, video, path, mesh and images."""
 
-import io
 import math
 import re
-import wave
 from datetime import datetime
 
 import psycopg
@@ -18,6 +16,7 @@ from server.ingest.recording import MAX_FRAMES_PER_MINUTE
 from server.shared.gps import place_for
 from server.shared.files import MOMENTS_DIR, manifest_of, video_path
 from server.ingest.thumbs import thumb_path
+from server.api.media import audio_clip
 from server.api.shared import (
     MAX_CLIP_SECONDS,
     Rate,
@@ -97,48 +96,6 @@ def recording(recording_id: str, conn: psycopg.Connection = Depends(connection))
         **db.kept_files(conn, recording_id),
         "place": db.recording_place(conn, recording_id),
     }
-
-
-WAV_HEADER_BYTES = 4096
-
-
-def wav_layout(header: bytes) -> tuple[int, int, int, int, int]:
-    """Read a WAV header: return channels, frame rate, bytes per sample, where the sound starts and how many bytes it has."""
-    position, channels, rate, width = 12, 1, 0, 2
-
-    while position + 8 <= len(header):
-        name, size = header[position : position + 4], int.from_bytes(header[position + 4 : position + 8], "little")
-
-        if name == b"fmt ":
-            channels = int.from_bytes(header[position + 10 : position + 12], "little")
-            rate = int.from_bytes(header[position + 12 : position + 16], "little")
-            width = int.from_bytes(header[position + 22 : position + 24], "little") // 8
-        elif name == b"data":
-            return channels, rate, width, position + 8, size
-
-        position += 8 + size + size % 2
-
-    raise ValueError("no sound in this WAV header")
-
-
-def audio_clip(read, start: float, end: float) -> bytes:
-    """Return the part of a WAV file between two times as a WAV file of its own, reading only the bytes it needs."""
-    channels, rate, width, data_start, data_size = wav_layout(read(0, WAV_HEADER_BYTES - 1))
-    block = channels * width
-    frames = data_size // block
-    first = min(max(0, int(start * rate)), frames)
-    last = min(max(first, int(end * rate)), frames)
-    sound = read(data_start + first * block, data_start + last * block - 1) if last > first else b""
-
-    out = io.BytesIO()
-
-    with wave.open(out, "wb") as clip:
-        clip.setnchannels(channels)
-        clip.setsampwidth(width)
-        clip.setframerate(rate)
-        clip.writeframes(sound)
-
-    return out.getvalue()
 
 
 @router.get("/moments/{recording_id}/audio")

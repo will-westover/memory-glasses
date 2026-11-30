@@ -315,3 +315,5 @@ struct SpeakerChoice: Encodable {
     let lineIds: [Int]
     let personId: Int?
 }
+
+struct EmptyReply: Decodable {}

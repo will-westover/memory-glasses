@@ -2,20 +2,15 @@
 
 import psycopg
 from pydantic import BaseModel
-import cv2
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from server import db, names, voices
-from server.shared import storage
-from server.shared.config import DATA_DIR
 from server.jobs.jobs import start_rebuild
+from server.api.media import face_jpeg
 from server.api.shared import Merge, PersonName, connection, image_url
 
 router = APIRouter()
-
-
-FACE_CROP_MARGIN = 0.35
 
 
 def person_json(person: dict) -> dict:
@@ -138,18 +133,9 @@ def name_speaker(body: Speaker, conn: psycopg.Connection = Depends(connection)) 
 @router.get("/faces/{face_id}")
 def face(face_id: int, conn: psycopg.Connection = Depends(connection)) -> Response:
     """Return one face, cropped from its photo with a little margin, as JPEG."""
-    face_row = db.face_crop(conn, face_id)
-    photo = storage.local_copy(DATA_DIR / face_row[0]) if face_row else None
-    image = cv2.imread(str(photo)) if photo else None
+    jpeg = face_jpeg(db.face_crop(conn, face_id))
 
-    if image is None:
+    if jpeg is None:
         raise HTTPException(404, "no such face")
 
-    _, x, y, w, h = face_row
-    height, width = image.shape[:2]
-    left, top = max(0, int((x - w * FACE_CROP_MARGIN) * width)), max(0, int((y - h * FACE_CROP_MARGIN) * height))
-    right, bottom = int((x + w * (1 + FACE_CROP_MARGIN)) * width), int((y + h * (1 + FACE_CROP_MARGIN)) * height)
-
-    _, jpeg = cv2.imencode(".jpg", image[top:bottom, left:right])
-
-    return Response(jpeg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=31536000, immutable"})

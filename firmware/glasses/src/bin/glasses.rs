@@ -1,7 +1,8 @@
 use std::thread;
 use std::time::{Duration, Instant};
-use glasses::link::{mark_firmware_valid, Link, PhoneMessage};
-use glasses::{start_camera, take_photo};
+use glasses::link::{Link, PhoneMessage};
+use glasses::update::mark_firmware_valid;
+use glasses::camera::{start_camera, take_photo, STREAM_FRAME_SIZE};
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::i2c::{I2cConfig, I2cDriver};
 use esp_idf_svc::hal::peripherals::Peripherals;
@@ -84,7 +85,7 @@ fn main() {
     println!("firmware {VERSION}");
     display.show(&["Starting"]);
 
-    if let Err(error) = start_camera(glasses::STREAM_FRAME_SIZE) {
+    if let Err(error) = start_camera(STREAM_FRAME_SIZE) {
         println!("camera failed to start: error {error}");
         display.show(&["Cam err", &format!("{error}")]);
         loop {

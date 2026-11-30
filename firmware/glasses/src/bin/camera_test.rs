@@ -2,8 +2,7 @@ use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
-use glasses::start_camera;
-use glasses::take_photo;
+use glasses::camera::{start_camera, take_photo, PHOTO_FRAME_SIZE};
 
 const LINE_LENGTH: usize = 76;
 
@@ -23,7 +22,7 @@ fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
 
-    if let Err(error) = start_camera(glasses::PHOTO_FRAME_SIZE) {
+    if let Err(error) = start_camera(PHOTO_FRAME_SIZE) {
         log::error!("camera failed to start: error {error}");
         return;
     }

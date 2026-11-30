@@ -106,17 +106,7 @@ extension GlassesLink: CBPeripheralDelegate {
             }
         }
 
-        let token = API.current.token
-
-        if let auth = service.characteristics?.first(where: { $0.uuid == Self.authCharacteristicID }), !token.isEmpty {
-            let nonce = Data((0..<GlassesProtocol.nonceBytes).map { _ in UInt8.random(in: .min ... .max) })
-
-            phoneNonce = nonce
-            peripheral.writeValue(nonce, for: auth, type: .withResponse)
-            peripheral.readValue(for: auth)
-        } else {
-            isAuthenticated = true
-        }
+        beginHandshake(on: peripheral, auth: service.characteristics?.first { $0.uuid == Self.authCharacteristicID })
 
         Task { @MainActor in
             if let settings: GlassesSettings = try? await API.current.get("/settings") {
@@ -140,24 +130,6 @@ extension GlassesLink: CBPeripheralDelegate {
             completeHandshake(value, on: peripheral, for: characteristic)
         default:
             break
-        }
-    }
-
-    func completeHandshake(_ value: Data, on peripheral: CBPeripheral, for auth: CBCharacteristic) {
-        guard let nonce = phoneNonce else { return }
-
-        phoneNonce = nil
-
-        guard let reply = GlassesPackets.reply(to: value, token: API.current.token, phone: nonce) else {
-            updateMessage = "These glasses don't know this server's token"
-            return
-        }
-
-        peripheral.writeValue(reply, for: auth, type: .withResponse)
-        isAuthenticated = true
-
-        if let settings = lastSettings {
-            sendSettings(settings, displayText: glassesDisplayText.isEmpty ? nil : glassesDisplayText)
         }
     }
 

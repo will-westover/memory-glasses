@@ -34,11 +34,21 @@ impl State {
 
     pub fn apply_settings(&mut self, settings_json: &[u8], display: &mut Display) -> Option<Option<StorageUpload>> {
         let json = serde_json::from_slice::<serde_json::Value>(settings_json).ok()?;
-        let current = display.look.clone();
-        let number = |name: &str, current: f64| json[name].as_f64().unwrap_or(current);
-        let flag = |name: &str, current: bool| json[name].as_bool().unwrap_or(current);
 
-        let recording = flag("recording", self.recording);
+        self.set_recording(json["recording"].as_bool().unwrap_or(self.recording));
+        self.frames_per_minute = json["frames_per_minute"].as_f64().unwrap_or(self.frames_per_minute);
+
+        if let Some(text) = json["status"].as_str() {
+            self.status_text = Some(text.to_string()).filter(|text| !text.is_empty());
+        }
+
+        let look = look_from(&json, &display.look);
+        display.set_look(look);
+
+        Some(storage_upload(&json))
+    }
+
+    fn set_recording(&mut self, recording: bool) {
         if recording && !self.recording {
             self.recording_id = new_recording_id();
             self.frames_sent = 0;
@@ -48,28 +58,7 @@ impl State {
             self.recording_to_end = Some(self.recording_id.clone());
         }
 
-        self.frames_per_minute = number("frames_per_minute", self.frames_per_minute);
         self.recording = recording;
-
-        if let Some(text) = json["status"].as_str() {
-            self.status_text = Some(text.to_string()).filter(|text| !text.is_empty());
-        }
-
-        display.set_look(Look {
-            scale: number("display_scale", current.scale),
-            offset_x: number("display_x", current.offset_x),
-            offset_y: number("display_y", current.offset_y),
-            brightness: number("display_brightness", current.brightness),
-            large_text: flag("display_large_text", current.large_text),
-            mirror: flag("display_mirror", current.mirror),
-            flip: flag("display_flip", current.flip),
-            focus_pattern: flag("display_pattern", current.focus_pattern),
-        });
-
-        Some(match (json["upload_url"].as_str(), json["upload_name"].as_str()) {
-            (Some(url), Some(name)) => Some(StorageUpload { url: url.to_string(), object_name: name.to_string() }),
-            _ => None,
-        })
     }
 
     pub fn frame_interval(&self) -> Duration {
@@ -83,4 +72,27 @@ impl State {
 
 pub fn new_recording_id() -> String {
     unsafe { format!("{:08x}{:08x}", esp_idf_svc::sys::esp_random(), esp_idf_svc::sys::esp_random()) }
+}
+
+fn look_from(json: &serde_json::Value, current: &Look) -> Look {
+    let number = |name: &str, current: f64| json[name].as_f64().unwrap_or(current);
+    let flag = |name: &str, current: bool| json[name].as_bool().unwrap_or(current);
+
+    Look {
+        scale: number("display_scale", current.scale),
+        offset_x: number("display_x", current.offset_x),
+        offset_y: number("display_y", current.offset_y),
+        brightness: number("display_brightness", current.brightness),
+        large_text: flag("display_large_text", current.large_text),
+        mirror: flag("display_mirror", current.mirror),
+        flip: flag("display_flip", current.flip),
+        focus_pattern: flag("display_pattern", current.focus_pattern),
+    }
+}
+
+fn storage_upload(json: &serde_json::Value) -> Option<StorageUpload> {
+    match (json["upload_url"].as_str(), json["upload_name"].as_str()) {
+        (Some(url), Some(name)) => Some(StorageUpload { url: url.to_string(), object_name: name.to_string() }),
+        _ => None,
+    }
 }
