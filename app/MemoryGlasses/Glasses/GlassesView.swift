@@ -67,6 +67,12 @@ struct GlassesView: View {
                 }
 
                 Section {
+                    NavigationLink { PeopleView() } label: {
+                        Label("People", systemImage: "person.2")
+                    }
+                }
+
+                Section {
                     NavigationLink {
                         ServerSetup(address: $address, token: $token, message: serverMessage, reachable: serverReachable) { await load() }
                     } label: {

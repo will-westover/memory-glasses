@@ -62,12 +62,6 @@ struct WorldView: View {
                 }
 
                 Section {
-                    NavigationLink { PeopleView() } label: {
-                        Label("People", systemImage: "person.2")
-                    }
-                }
-
-                Section {
                     ForEach(world.moments.filter { $0.place == nil }) { moment in
                         NavigationLink(value: MomentRoute(id: moment.id, startedAt: moment.startedAt)) {
                             Label(moment.startedAt.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),

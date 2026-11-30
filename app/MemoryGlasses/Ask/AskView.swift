@@ -44,6 +44,12 @@ struct AskView: View {
             List {
                 ForEach(groups) { group in
                     Section {
+                        Text(group.title)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .listRowSeparator(.hidden)
+                            .padding(.top, 8)
+
                         ForEach(group.conversations) { conversation in
                             NavigationLink(value: conversation.id) { ConversationRow(conversation: conversation) }
                                 .task { if conversation.id == groups.last?.conversations.last?.id { await store.loadMore() } }
@@ -52,11 +58,6 @@ struct AskView: View {
                             let ids = offsets.map { group.conversations[$0].id }
                             Task { await store.delete(ids) }
                         }
-                    } header: {
-                        Text(group.title)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .textCase(nil)
                     }
                 }
             }
