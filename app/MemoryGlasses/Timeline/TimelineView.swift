@@ -76,7 +76,7 @@ struct TimelineView: View {
             .safeAreaInset(edge: .top) {
                 if router.trail != nil { TrailPill() }
             }
-            .navigationTitle("Timeline")
+            .navigationTitle("Memories")
             .searchable(text: $query, prompt: "Search your memories")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

@@ -8,7 +8,8 @@ struct MomentView: View {
     @State private var detail: MomentDetail?
     @State private var problem: String?
     @State private var showTranscript = false
-    @State private var showDetails = false
+    @State private var showingMap = false
+    @State private var addingPhotos = false
     @State private var index = 0
     @State private var playingFrom: Double?
     @State private var path: [[Double]] = []
@@ -37,6 +38,55 @@ struct MomentView: View {
         }
         .navigationTitle(link.startedAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let detail, detail.hasMesh || path.count > 1 || detail.hasVideo {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if detail.hasMesh {
+                            Button { showingRoom = true } label: { Label("View in 3D", systemImage: "cube.transparent") }
+                        }
+
+                        if path.count > 1 {
+                            Button { showingMap = true } label: { Label("Where you went", systemImage: "map") }
+                        }
+
+                        if detail.hasVideo {
+                            Button { addingPhotos = true } label: { Label("Add photos", systemImage: "photo.stack") }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("More")
+                }
+            }
+        }
+        .sheet(isPresented: $showingMap) {
+            if let detail {
+                NavigationStack {
+                    PathMap(points: path, frames: detail.frames, index: $index)
+                        .padding()
+                        .navigationTitle(detail.place?.name.map { "Where you went in \($0)" } ?? "Where you went")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .sheet(isPresented: $addingPhotos) {
+            if let detail {
+                NavigationStack {
+                    ScrollView {
+                        AddFramesControl(momentId: link.id, currentRate: detail.framesPerMinute ?? 30) {
+                            addingPhotos = false
+                            await load()
+                        }
+                        .padding(20)
+                    }
+                    .navigationTitle("Add photos")
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium])
+            }
+        }
         .task { await load() }
         .sheet(isPresented: Binding(get: { playingFrom != nil }, set: { if !$0 { playingFrom = nil } })) {
             MomentVideo(momentId: link.id, start: playingFrom ?? 0)
@@ -59,40 +109,30 @@ struct MomentView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     PhotoPager(frames: detail.frames, index: $index, markers: markers(detail), range: focusRange,
-                               ticks: ticks(chapters, in: detail.frames))
+                               ticks: ticks(chapters, in: detail.frames),
+                               play: detail.hasVideo ? { playingFrom = $0 } : nil)
 
                     if let focused, focused.isSpeech {
                         QuoteCard(fact: focused)
                             .padding(.horizontal, 20)
                     }
 
-                    thisPhoto(frame, hasVideo: detail.hasVideo)
-                        .padding(.horizontal, 20)
+                    VStack(alignment: .leading, spacing: 10) {
+                        PeopleChips(people: frame.people)
+
+                        Text(KeywordMatch.emphasize(frame.short ?? firstSentence(frame.summary),
+                                                    emphasisWords(at: frame.offsetSeconds)))
+                            .font(.body)
+                            .lineSpacing(2)
+                    }
+                    .padding(.horizontal, 20)
                 }
             }
 
             VStack(alignment: .leading, spacing: 28) {
-                if path.count > 1 {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            SectionTitle(detail.place?.name.map { "Where you went in \($0)" } ?? "Where you went")
-                            Spacer()
-
-                            if detail.hasMesh {
-                                Button { showingRoom = true } label: {
-                                    Label("View in 3D", systemImage: "cube.transparent")
-                                        .font(.subheadline.weight(.medium))
-                                }
-                            }
-                        }
-
-                        PathMap(points: path, frames: detail.frames, index: $index)
-                    }
-                }
-
                 if !chapters.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle("Chapters")
+                        SectionTitle("Scenes")
 
                         ForEach(chapters) { chapter in
                             chapterRow(chapter, open: chapterContaining(offset, in: chapters)?.id == chapter.id || focused?.id == chapter.id,
@@ -105,11 +145,7 @@ struct MomentView: View {
                 let outside = detail.transcript.sentences.filter { chapterContaining($0.start, in: chapters) == nil }
 
                 if !outside.isEmpty {
-                    transcript(outside, title: chapters.isEmpty ? "Transcript" : "Also said", hasVideo: detail.hasVideo)
-                }
-
-                if detail.hasVideo {
-                    AddFramesControl(momentId: link.id, currentRate: detail.framesPerMinute ?? 30) { await load() }
+                    transcript(outside, title: chapters.isEmpty ? "What was said" : "Also said", hasVideo: detail.hasVideo)
                 }
             }
             .padding(.horizontal, 20)
@@ -117,78 +153,16 @@ struct MomentView: View {
     }
 
     private func header(_ detail: MomentDetail, chapters: [Chapter]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let when = link.startedAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        let facts = [when, detail.place?.name, spokenLength(length(detail, chapters))].compactMap { $0 }
+
+        return VStack(alignment: .leading, spacing: 6) {
             Text(detail.title ?? link.startedAt.formatted(.dateTime.weekday(.wide).hour().minute()))
                 .font(.title3.weight(.semibold))
 
-            if let overview = detail.overview, !overview.isEmpty {
-                Text(overview)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(4)
-            }
-
-            Text([link.startedAt.formatted(date: .abbreviated, time: .shortened), spokenLength(length(detail, chapters))]
-                .joined(separator: " · "))
-                .font(.caption.monospacedDigit())
+            Text(facts.joined(separator: " · "))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private func thisPhoto(_ frame: Frame, hasVideo: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("This photo")
-                    .font(.subheadline.weight(.semibold))
-
-                Text(clock(frame.offsetSeconds))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                if hasVideo {
-                    Button { playingFrom = frame.offsetSeconds } label: {
-                        Label("Play from here", systemImage: "play.fill")
-                            .font(.subheadline.weight(.medium))
-                    }
-                }
-            }
-
-            PeopleChips(people: frame.people)
-
-            Text(KeywordMatch.emphasize(frame.short ?? firstSentence(frame.summary), emphasisWords(at: frame.offsetSeconds)))
-                .font(.body)
-                .lineSpacing(2)
-
-            DisclosureGroup(isExpanded: $showDetails) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(KeywordMatch.emphasize(frame.summary, emphasisWords(at: frame.offsetSeconds)))
-                        .font(.subheadline)
-                        .lineSpacing(2)
-
-                    ForEach(frame.objects, id: \.self) { object in
-                        Text("\(object.name): \(object.location)")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    ForEach(frame.texts, id: \.self) { seen in
-                        Text(KeywordMatch.emphasize("Text on \(seen.surface): \(seen.text)", emphasisWords(at: frame.offsetSeconds)))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    NavigationLink(value: frameFact(frame)) {
-                        Label("Listen and see more", systemImage: "waveform")
-                            .font(.subheadline.weight(.medium))
-                    }
-                }
-                .padding(.top, 8)
-            } label: {
-                Text("Details")
-                    .font(.subheadline.weight(.medium))
-            }
         }
     }
 
@@ -318,11 +292,6 @@ struct MomentView: View {
         guard let end = text.firstIndex(where: { ".!?".contains($0) }) else { return text }
 
         return String(text[...end])
-    }
-
-    private func frameFact(_ frame: Frame) -> Fact {
-        Fact(id: -frame.id, kind: "frame", at: frame.at, momentId: link.id, offsetSeconds: frame.offsetSeconds,
-             text: frame.summary, image: frame.image)
     }
 
     private func transcript(_ lines: [SpokenLine], title: String, hasVideo: Bool) -> some View {

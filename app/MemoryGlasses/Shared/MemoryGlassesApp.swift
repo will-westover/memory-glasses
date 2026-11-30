@@ -21,7 +21,7 @@ struct MemoryGlassesApp: App {
                     .tag(AppTab.ask)
 
                 TimelineView()
-                    .tabItem { Label("Timeline", systemImage: "clock") }
+                    .tabItem { Label("Memories", systemImage: "clock") }
                     .tag(AppTab.timeline)
 
                 WorldView()

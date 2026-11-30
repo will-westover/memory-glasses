@@ -61,7 +61,7 @@ struct FrameView: View {
 
                 NavigationLink(value: MomentRoute(id: fact.momentId, startedAt: fact.moment.startedAt,
                                                   focus: frame.offsetSeconds)) {
-                    Label("Open in Timeline", systemImage: "clock")
+                    Label("Open recording", systemImage: "clock")
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)

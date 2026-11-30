@@ -6,8 +6,10 @@ struct PhotoPager: View {
     var markers: [Int: Int] = [:]
     var range: ClosedRange<Double>? = nil
     var ticks: Set<Int> = []
+    var play: ((Double) -> Void)? = nil
 
     @State private var asking: FrameContext?
+    @State private var inspecting: Frame?
 
     var body: some View {
         VStack(spacing: 14) {
@@ -15,8 +17,33 @@ struct PhotoPager: View {
                 ForEach(frames.indices, id: \.self) { position in
                     FrameImage(path: frames[position].image)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(alignment: .bottomLeading) {
+                            Text(clock(frames[position].offsetSeconds))
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .padding(10)
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            if let play {
+                                Button { play(frames[position].offsetSeconds) } label: {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .frame(width: 40, height: 40)
+                                        .background(.ultraThinMaterial, in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .padding(10)
+                                .accessibilityLabel("Play from here")
+                            }
+                        }
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .contextMenu {
+                            Button { inspecting = frames[position] } label: {
+                                Label("What's in this photo", systemImage: "list.bullet")
+                            }
+
                             Button { asking = FrameContext(frames[position]) } label: {
                                 Label("Ask about this", systemImage: "bubble.left.and.text.bubble.right")
                             }
@@ -28,41 +55,53 @@ struct PhotoPager: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .aspectRatio(4 / 3, contentMode: .fit)
 
-            HStack {
-                step("chevron.left", by: -1, label: "Previous photo")
-
-                Spacer()
-
-                Text("\(index + 1) of \(frames.count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                step("chevron.right", by: 1, label: "Next photo")
-            }
-            .padding(.horizontal, 20)
-
             Filmstrip(frames: frames, index: $index, markers: markers, range: range, ticks: ticks)
         }
         .sheet(item: $asking) { FrameChat(context: $0) }
+        .sheet(item: $inspecting) { PhotoContents(frame: $0) }
     }
+}
 
-    private func step(_ symbol: String, by change: Int, label: String) -> some View {
-        let target = index + change
-        let possible = frames.indices.contains(target)
+struct PhotoContents: View {
+    let frame: Frame
 
-        return Button {
-            withAnimation(.snappy) { index = target }
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .frame(width: 40, height: 40)
-                .background(Color(.secondarySystemBackground), in: Circle())
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(frame.summary)
+                }
+
+                if !frame.objects.isEmpty {
+                    Section("Things") {
+                        ForEach(frame.objects, id: \.self) { object in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(object.name)
+                                Text(object.location)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                if !frame.texts.isEmpty {
+                    Section("Text") {
+                        ForEach(frame.texts, id: \.self) { seen in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("“\(seen.text)”")
+                                Text(seen.surface)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("In this photo")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .disabled(!possible)
-        .opacity(possible ? 1 : 0.3)
-        .accessibilityLabel(label)
+        .presentationDetents([.medium, .large])
     }
 }
 
