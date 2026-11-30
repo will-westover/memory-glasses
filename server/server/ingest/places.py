@@ -324,17 +324,23 @@ def label_rooms(conn, recording_id: str) -> dict[str, int]:
 
 
 def rebuild(conn) -> None:
-    """Put every recording at a place again, oldest first, as if each had just been recorded, and relabel its rooms."""
-    db.forget_unnamed_places(conn)
+    """Put every recording at a place again, oldest first, as if each had just been recorded, and relabel its rooms,
+    all in one transaction; then build each recording's world again."""
+    recording_ids = db.recording_ids_oldest_first(conn)
     conn.commit()
 
-    for recording_id in db.recording_ids_oldest_first(conn):
-        place_id = assign_place(conn, recording_id, MOMENTS_DIR / recording_id, None)
-        counts = label_rooms(conn, recording_id)
+    with conn.transaction():
+        db.forget_unnamed_places(conn)
+
+        for recording_id in recording_ids:
+            place_id = assign_place(conn, recording_id, MOMENTS_DIR / recording_id, None)
+            counts = label_rooms(conn, recording_id)
+
+            print(f"{recording_id}: place {place_id}, rooms {counts}")
+
+    for recording_id in recording_ids:
         build_world(conn, recording_id)
         conn.commit()
-
-        print(f"{recording_id}: place {place_id}, rooms {counts}")
 
 
 def main() -> int:

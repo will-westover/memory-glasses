@@ -14,11 +14,10 @@ from server.shared import llm
 from server.shared.config import SUMMARY_MODEL, minutes_seconds
 from server.ingest.activities import write_activities
 from server.ingest.changes import write_changes
-from server.ingest.facts import KINDS, frame_fact, project_facts, scene_span, vectors_for
+from server.ingest.facts import KINDS, frame_fact, project_facts, recording_place_name, scene_span, vectors_for
 from server.ingest.link import link_recording
 from server.ingest.overview import write_overview
 from server.ingest.spots import place_things
-from server.shared.gps import place_for
 from server.ingest.scenes import (
     Said,
     best_crop,
@@ -113,7 +112,7 @@ def save_world(conn, recording_id: str, groups: list, described: list, known: li
 def scene_inputs(conn, recording_id: str) -> tuple:
     """Return what a recording's scenes are made from: its frames, each frame's embedded text, and its passages."""
     _, lat, lon = db.recording_start_and_location(conn, recording_id)
-    place = place_for(lat, lon, db.gps_places(conn))
+    place = recording_place_name(conn, recording_id, lat, lon)
 
     frames = db.captioned_frames(conn, recording_id)
     passages = group_passages(db.transcript_lines(conn, recording_id))

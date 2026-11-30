@@ -9,7 +9,7 @@ def lock_recording(conn: psycopg.Connection, recording_id: str) -> None:
 
 
 def forget_world(conn: psycopg.Connection, recording_id: str) -> None:
-    """Delete a recording's scenes and sightings, and the things it saw that are no longer seen anywhere."""
+    """Delete a recording's events but its root, its sightings, and the things it saw that are no longer seen anywhere."""
     seen = [
         thing_id
         for (thing_id,) in conn.execute(
@@ -17,7 +17,7 @@ def forget_world(conn: psycopg.Connection, recording_id: str) -> None:
             (recording_id,),
         )
     ]
-    conn.execute("delete from event where recording_id = %s", (recording_id,))
+    conn.execute("delete from event where recording_id = %s and level <> 'recording'", (recording_id,))
     conn.execute(
         "delete from thing e where e.id = any(%s) and e.kind <> 'person'"
         " and not exists (select 1 from sighting s where s.thing_id = e.id)",
@@ -26,11 +26,12 @@ def forget_world(conn: psycopg.Connection, recording_id: str) -> None:
 
 
 def save_scene(conn: psycopg.Connection, recording_id: str, start, end, title: str | None, summary: str | None) -> int:
-    """Store one scene and return its id."""
+    """Store one scene under its recording's event, if it has one, and return its id."""
     return conn.execute(
-        "insert into event (recording_id, level, start_at, end_at, title, summary) values (%s, 'scene', %s, %s, %s, %s)"
-        " returning id",
-        (recording_id, start, end, title, summary),
+        "insert into event (recording_id, level, parent_id, start_at, end_at, title, summary)"
+        " values (%(id)s, 'scene', (select id from event where recording_id = %(id)s and level = 'recording'),"
+        " %(start)s, %(end)s, %(title)s, %(summary)s) returning id",
+        {"id": recording_id, "start": start, "end": end, "title": title, "summary": summary},
     ).fetchone()[0]
 
 
@@ -480,15 +481,35 @@ def save_day(conn: psycopg.Connection, day, start, end, title: str, summary: str
     return day_id
 
 
-def recording_day(conn: psycopg.Connection, recording_id: str) -> dict | None:
-    """Return the day a recording belongs to, with the latest of that day's recordings."""
-    row = conn.execute(
-        "select d.id, d.day, d.start_at, d.end_at, d.title, d.summary,"
-        "       (select r.recording_id from event r where r.parent_id = d.id and r.level = 'recording'"
-        "         order by r.start_at desc limit 1)"
-        "  from event d join event r on r.parent_id = d.id"
-        " where d.level = 'day' and r.level = 'recording' and r.recording_id = %s",
-        (recording_id,),
-    ).fetchone()
+DAY_SELECT = "select d.id, d.day, d.start_at, d.end_at, d.title, d.summary from event d"
 
-    return dict(zip(("id", "day", "start", "end", "title", "summary", "recording_id"), row)) if row else None
+
+def day_row(row) -> dict | None:
+    return dict(zip(("id", "day", "start", "end", "title", "summary"), row)) if row else None
+
+
+def recording_day(conn: psycopg.Connection, recording_id: str) -> dict | None:
+    """Return the day a recording belongs to."""
+    return day_row(
+        conn.execute(
+            f"{DAY_SELECT} join event r on r.parent_id = d.id"
+            " where d.level = 'day' and r.level = 'recording' and r.recording_id = %s",
+            (recording_id,),
+        ).fetchone()
+    )
+
+
+def day_event(conn: psycopg.Connection, day_id: int) -> dict | None:
+    """Return one day."""
+    return day_row(conn.execute(f"{DAY_SELECT} where d.id = %s and d.level = 'day'", (day_id,)).fetchone())
+
+
+def forget_day_if_empty(conn: psycopg.Connection, day_id: int) -> bool:
+    """Delete a day and its fact if none of its recordings are left, and return whether it was deleted."""
+    if conn.execute("select 1 from event where parent_id = %s and level = 'recording'", (day_id,)).fetchone():
+        return False
+
+    conn.execute("delete from fact where event_id = %s", (day_id,))
+    conn.execute("delete from event where id = %s and level = 'day'", (day_id,))
+
+    return True

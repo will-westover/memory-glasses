@@ -84,6 +84,9 @@ Everything else is your call.
   recording, so long recordings stay fast.
 - Facts cover a stretch of a recording (`fact.end_offset_seconds`, and `fact_frame` for the photos), split by code where
   the room changes, the photos stop looking alike, there is a 30 s gap or two minutes pass.
+- Facts say where with the place the recording is filed at, else the named GPS place it started in. A day's fact
+  belongs to the day's event, not to a recording; its sources show the day's first recording. Deleting a day's last
+  recording deletes the day.
 - A thing seen again at the same place is linked to the earlier one (`thing.merged_into`), never moved, so a link can
   be undone; merging two people links them the same way, and queries follow the link. Building a recording's world again makes its things again and links them afresh.
 - The phone keeps a place-level location trail only while a glasses or in-app recording is running (not while the

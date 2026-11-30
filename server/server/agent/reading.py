@@ -31,7 +31,7 @@ def spoken_time(at: datetime | str | None) -> str:
 
 def recording_note(fact: dict) -> str:
     """Name the recording a fact comes from, with when it ran, so facts from different recordings stay apart."""
-    if not fact.get("recording_start") or fact["kind"] == "recording":
+    if not fact.get("recording_start") or fact["kind"] in ("recording", "day"):
         return ""
 
     start = fact["recording_start"].astimezone()

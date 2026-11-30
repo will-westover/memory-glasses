@@ -255,13 +255,20 @@ def recording_facts(stored: dict) -> list[dict]:
     return facts + change_facts(stored) + summary_facts(stored) + [recording_fact(stored)]
 
 
+def recording_place_name(conn, recording_id: str, lat: float | None, lon: float | None) -> str | None:
+    """Return the name of the place a recording is filed at, else of the GPS place it started in."""
+    filed = db.recording_place(conn, recording_id) or {}
+
+    return filed.get("name") or place_for(lat, lon, db.gps_places(conn))
+
+
 def stored_recording(conn, recording_id: str) -> dict:
     """Return everything stored about a recording that its facts are made from."""
     started_at, lat, lon = db.recording_start_and_location(conn, recording_id)
     title, overview = db.recording_overview(conn, recording_id)
 
     return {
-        "place": place_for(lat, lon, db.gps_places(conn)),
+        "place": recording_place_name(conn, recording_id, lat, lon),
         "start": started_at,
         "seconds": db.recording_length(conn, recording_id),
         "title": title,
@@ -280,10 +287,8 @@ def vectors_for(conn, texts: list[str], known: dict[str, str]) -> dict[str, str]
     return known | dict(zip(missing, llm.embed(conn, missing, "embed") if missing else []))
 
 
-def project_day(conn, recording_id: str) -> None:
-    """Write the fact about a recording's day again from the day's summary."""
-    day = db.recording_day(conn, recording_id)
-
+def project_day(conn, day: dict | None) -> None:
+    """Write the fact about a day again from the day's summary."""
     if day is None or not day["summary"]:
         return
 
@@ -302,7 +307,7 @@ def project_facts(conn, recording_id: str, known: dict[str, str] | None = None) 
 
     with conn.transaction():
         db.replace_facts(conn, recording_id, facts, [vectors[item["text"]] for item in facts])
-        project_day(conn, recording_id)
+        project_day(conn, db.recording_day(conn, recording_id))
 
     conn.commit()
 

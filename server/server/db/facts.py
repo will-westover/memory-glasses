@@ -48,13 +48,19 @@ def replace_facts(conn: psycopg.Connection, recording_id: str, facts: list[dict]
 
 
 FACT_SELECT = (
-    "select fact.id, fact.kind, fact.at, fact.recording_id, fact.offset_seconds,"
+    "select fact.id, fact.kind, fact.at, recording.id, fact.offset_seconds,"
     "       coalesce(fact.end_offset_seconds, fact.offset_seconds), fact.text,"
     "       coalesce(frame.image_path, best.image_path, closest.image_path), frame.x, frame.z, room.name,"
     "       fact.frame_id, coalesce(thing.merged_into, fact.thing_id), fact.event_id,"
     "       recording.title, recording.started_at, recording.duration_seconds"
     "  from fact left join frame on frame.id = fact.frame_id left join thing on thing.id = fact.thing_id"
-    "  join recording on recording.id = fact.recording_id left join room on room.id = frame.room_id"
+    "  left join lateral ("
+    "    select earliest.recording_id from event earliest"
+    "     where fact.recording_id is null and earliest.parent_id = fact.event_id and earliest.level = 'recording'"
+    "     order by earliest.start_at limit 1"
+    "  ) day_recording on true"
+    "  join recording on recording.id = coalesce(fact.recording_id, day_recording.recording_id)"
+    "  left join room on room.id = frame.room_id"
     "  left join lateral ("
     "    select seen.image_path from fact_frame covered join frame seen on seen.id = covered.frame_id"
     "      join fact shown on shown.frame_id = seen.id and shown.kind = 'frame'"
@@ -63,10 +69,16 @@ FACT_SELECT = (
     "  ) best on true"
     "  left join lateral ("
     "    select near.image_path from frame near"
-    "     where fact.frame_id is null and best.image_path is null and near.recording_id = fact.recording_id"
+    "     where fact.frame_id is null and best.image_path is null and near.recording_id = recording.id"
     "       and near.captioned_at is not null"
     "     order by abs(extract(epoch from near.captured_at - fact.at)) limit 1"
     "  ) closest on true"
+)
+
+IN_RECORDINGS = (
+    "(%(recordings)s::text[] is null or fact.recording_id = any(%(recordings)s::text[])"
+    " or (fact.recording_id is null and exists (select 1 from event part where part.parent_id = fact.event_id"
+    "     and part.level = 'recording' and part.recording_id = any(%(recordings)s::text[]))))"
 )
 
 ENDS_AT = (
@@ -172,8 +184,7 @@ def timeline(conn: psycopg.Connection, start, end, recordings: list[str] | None 
         conn.execute(
             f"{FACT_SELECT} where fact.at <= %(end)s and {ENDS_AT} >= %(start)s"
             " and fact.kind in ('frame', 'speech', 'scene', 'recording', 'activity', 'conversation', 'day', 'change')"
-            " and (%(recordings)s::text[] is null or fact.recording_id = any(%(recordings)s::text[]))"
-            " order by fact.at, fact.id",
+            f" and {IN_RECORDINGS} order by fact.at, fact.id",
             {"start": start, "end": end, "recordings": recordings},
         )
     )
@@ -189,13 +200,12 @@ def fact_vectors(conn: psycopg.Connection, recording_id: str | None = None, even
 
 
 def replace_day_fact(conn: psycopg.Connection, day: dict, fact: dict, vector: str) -> None:
-    """Store the one fact about a day, on its latest recording, in place of any earlier one."""
+    """Store the one fact about a day, belonging to the day's event, in place of any earlier one."""
     conn.execute("delete from fact where kind = 'day' and (event_id = %s or event_id is null)", (day["id"],))
     conn.execute(
-        "insert into fact (recording_id, kind, at, offset_seconds, end_offset_seconds, text, title, embedding, event_id)"
-        " values (%s, 'day', %s, %s, %s, %s, %s, %s::halfvec, %s)",
+        "insert into fact (kind, at, offset_seconds, end_offset_seconds, text, title, embedding, event_id)"
+        " values ('day', %s, %s, %s, %s, %s, %s::halfvec, %s)",
         (
-            day["recording_id"],
             fact["at"],
             fact["offset_seconds"],
             fact["end_offset_seconds"],

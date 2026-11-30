@@ -53,7 +53,7 @@ def recordings_text(conn, recordings: list[str] | None) -> str:
     lines, used = [], 0
 
     for shown, recording in enumerate(recordings):
-        line = recording_line(recording, place_for(recording["lat"], recording["lon"], places))
+        line = recording_line(recording, recording["filed"] or place_for(recording["lat"], recording["lon"], places))
         used += len(line) + 1
 
         if used > RECORDINGS_CHARACTERS:

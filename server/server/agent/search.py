@@ -5,6 +5,7 @@ import sys
 from datetime import datetime
 
 from server import db
+from server.db.facts import IN_RECORDINGS
 from server.shared import llm
 from server.shared.config import minutes_seconds
 
@@ -14,11 +15,11 @@ FUSION_K = 60
 
 PER_SCENE_AND_KIND = 2
 
-IN_RANGE_SQL = """
+IN_RANGE_SQL = f"""
     (%(start)s::timestamptz is null
      or at + make_interval(secs => coalesce(end_offset_seconds, offset_seconds) - offset_seconds) >= %(start)s::timestamptz)
     and (%(end)s::timestamptz is null or at <= %(end)s::timestamptz)
-    and (%(recordings)s::text[] is null or recording_id = any(%(recordings)s::text[]))
+    and {IN_RECORDINGS}
 """
 
 BY_MEANING_SQL = f"""

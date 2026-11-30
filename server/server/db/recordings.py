@@ -119,13 +119,18 @@ def save_recording(conn: psycopg.Connection, recording_dir: Path) -> dict:
 FIRST_LOCATION_JOIN = " left join lateral (select lat, lon from location where location.recording_id = s.id order by at limit 1) l on true"
 
 
+FILED_PLACE = (
+    "select p.name from visit g join place p on p.id = g.place_id where g.recording_id = s.id"
+    " and p.name is not null order by g.start_at limit 1"
+)
+
+
 def list_recordings(conn: psycopg.Connection, before=None, limit: int | None = None) -> list[tuple]:
     """Return recordings newest first, those that started before a time if one is given, with where each started."""
     return conn.execute(
         "select s.id, s.source, s.started_at, s.duration_seconds,"
         "       (select count(*) from frame f where f.recording_id = s.id), s.audio_path is not null, l.lat, l.lon, s.title,"
-        "       (select p.name from visit g join place p on p.id = g.place_id where g.recording_id = s.id"
-        "         and p.name is not null order by g.start_at limit 1)"
+        f"       ({FILED_PLACE})"
         f" from recording s{FIRST_LOCATION_JOIN}"
         " where %(before)s::timestamptz is null or s.started_at < %(before)s::timestamptz"
         " order by s.started_at desc limit %(limit)s",
@@ -154,16 +159,18 @@ def locate_from_phone(conn: psycopg.Connection, recording_id: str) -> int:
 
 
 def recording_list(conn: psycopg.Connection, recordings: list[str] | None = None) -> list[dict]:
-    """Return every recording, or only the named ones, newest first, with title, start, length and where it started."""
+    """Return every recording, or only the named ones, newest first, with title, start, length, where it started and
+    the place it is filed at."""
     rows = conn.execute(
-        f"select s.id, s.title, s.started_at, s.duration_seconds, l.lat, l.lon from recording s{FIRST_LOCATION_JOIN}"
+        f"select s.id, s.title, s.started_at, s.duration_seconds, l.lat, l.lon, ({FILED_PLACE})"
+        f" from recording s{FIRST_LOCATION_JOIN}"
         " where %(recordings)s::text[] is null or s.id = any(%(recordings)s::text[]) order by s.started_at desc",
         {"recordings": recordings},
     )
 
     return [
-        {"id": recording_id, "title": title, "start": start, "seconds": seconds, "lat": lat, "lon": lon}
-        for recording_id, title, start, seconds, lat, lon in rows
+        {"id": recording_id, "title": title, "start": start, "seconds": seconds, "lat": lat, "lon": lon, "filed": filed}
+        for recording_id, title, start, seconds, lat, lon, filed in rows
     ]
 
 

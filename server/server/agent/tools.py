@@ -161,7 +161,6 @@ def search_step(arguments: dict) -> str:
 
 START = ("string", f"Start of the stretch. {ISO_TIME}")
 END = ("string", f"End of the stretch. {ISO_TIME}")
-FACT = ("integer", "The number of a fact")
 
 TOOLS = [
     Tool(

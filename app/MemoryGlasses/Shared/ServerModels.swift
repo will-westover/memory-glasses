@@ -156,20 +156,6 @@ struct Place: Decodable, Identifiable, Hashable {
     var label: String { name ?? "Unnamed place" }
 }
 
-struct RoomInfo: Decodable, Identifiable, Hashable {
-    let id: Int
-    let name: String
-    let description: String?
-    let frames: Int
-}
-
-struct PlaceRooms: Decodable {
-    let id: Int
-    let name: String?
-    let rooms: [RoomInfo]
-    let momentIds: [String]
-}
-
 struct Answer: Codable {
     let answer: String
     let found: Bool

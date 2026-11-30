@@ -232,3 +232,7 @@ struct PlaceSceneView: View {
         }
     }
 }
+
+func momentCount(_ count: Int) -> String {
+    count == 1 ? "1 recording" : "\(count) recordings"
+}

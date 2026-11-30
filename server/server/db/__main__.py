@@ -11,6 +11,9 @@ from server.shared.config import DATA_DIR, minutes_seconds
 from server.db.core import connect
 from server.db.recordings import delete_recording, list_recordings, save_recording
 from server.db.places import drop_unused_rooms_and_places
+from server.db.world import day_event, forget_day_if_empty, recording_day
+from server.ingest.activities import write_day
+from server.ingest.facts import project_day
 
 
 USAGE = "usage: python -m server.db list | save <recording folder> | delete <recording id>..."
@@ -29,10 +32,18 @@ def print_recordings(rows: list[tuple]) -> None:
 
 
 def delete_recordings(conn: psycopg.Connection, recording_ids: list[str]) -> None:
-    """Delete recordings from the database, then their files from R2 and this Mac."""
+    """Delete recordings from the database, then their files from R2 and this Mac, and write their days again or
+    delete the days left with no recordings."""
     for recording_id in recording_ids:
+        day = recording_day(conn, recording_id)
         glasses_uploads = delete_recording(conn, recording_id)
         drop_unused_rooms_and_places(conn)
+        conn.commit()
+
+        if day and not forget_day_if_empty(conn, day["id"]):
+            write_day(conn, day["day"])
+            project_day(conn, day_event(conn, day["id"]))
+
         conn.commit()
 
         for folder in [DATA_DIR / "moments" / recording_id] + [DATA_DIR / "glasses" / name for name in glasses_uploads]:
