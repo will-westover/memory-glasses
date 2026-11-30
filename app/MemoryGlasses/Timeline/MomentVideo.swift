@@ -1,26 +1,18 @@
 import AVKit
 import SwiftUI
 
-struct MomentVideo: View {
-    let momentId: String
-    let start: Double
+@MainActor
+@Observable
+final class MomentPlayback {
+    var player: AVPlayer?
+    var seconds = 0.0
+    var duration = 0.0
 
-    @State private var player: AVPlayer?
+    @ObservationIgnored private var observer: Any?
 
-    var body: some View {
-        Group {
-            if let player {
-                VideoPlayer(player: player)
-            } else {
-                ProgressView()
-            }
-        }
-        .background(.black)
-        .task { await load() }
-        .onDisappear { player?.pause() }
-    }
+    func load(_ momentId: String, at start: Double) async {
+        guard player == nil else { return }
 
-    private func load() async {
         let api = API.current
         let link: VideoLink? = try? await api.get("/moments/\(momentId)/video/link")
         let asset: AVURLAsset
@@ -37,9 +29,42 @@ struct MomentVideo: View {
 
         let loaded = AVPlayer(playerItem: AVPlayerItem(asset: asset))
 
-        await loaded.seek(to: CMTime(seconds: start, preferredTimescale: 600))
-        loaded.play()
+        if let length = try? await asset.load(.duration), length.isNumeric { duration = length.seconds }
+
+        observer = loaded.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.seconds = time.seconds }
+        }
         player = loaded
+        seek(start)
+    }
+
+    func seek(_ to: Double, play: Bool = false) {
+        seconds = to
+        player?.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+
+        if play { player?.play() }
+    }
+
+    func stop() {
+        player?.pause()
+    }
+}
+
+struct MomentPlayer: View {
+    let playback: MomentPlayback
+
+    var body: some View {
+        Group {
+            if let player = playback.player {
+                VideoPlayer(player: player)
+            } else {
+                Color.black.overlay { ProgressView().tint(.white) }
+            }
+        }
+        .aspectRatio(4 / 3, contentMode: .fit)
+        .background(.black)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 20)
     }
 }
 

@@ -11,7 +11,9 @@ struct MomentView: View {
     @State private var showingMap = false
     @State private var addingPhotos = false
     @State private var index = 0
-    @State private var playingFrom: Double?
+    @State private var playback = MomentPlayback()
+    @State private var asking: FrameContext?
+    @State private var inspecting: Frame?
     @State private var path: [[Double]] = []
     @State private var showingRoom = false
     @State private var people: [Person] = []
@@ -61,111 +63,102 @@ struct MomentView: View {
             }
         }
         .task { await load() }
-        .sheet(isPresented: Binding(get: { playingFrom != nil }, set: { if !$0 { playingFrom = nil } })) {
-            MomentVideo(momentId: link.id, start: playingFrom ?? 0)
-        }
+        .onDisappear { playback.stop() }
+        .onChange(of: playback.seconds) { follow(playback.seconds) }
+        .onChange(of: index) { seekToPhoto() }
+        .sheet(item: $asking) { FrameChat(context: $0) }
+        .sheet(item: $inspecting) { PhotoContents(frame: $0) }
         .fullScreenCover(isPresented: $showingRoom) {
             RoomView(momentId: link.id, frames: detail?.frames ?? [], path: path) { picked in index = picked }
         }
     }
 
     private func content(_ detail: MomentDetail) -> some View {
-        let chapters = chapters(of: detail)
-        let offset = currentOffset(detail)
+        let activities = detail.activities ?? []
 
         return VStack(alignment: .leading, spacing: 28) {
             MomentHeader(startedAt: link.startedAt, title: detail.title, place: detail.place?.name,
-                         length: length(detail, chapters))
+                         length: length(detail, activities))
                 .padding(.horizontal, 20)
 
-            if !detail.frames.isEmpty {
-                let frame = detail.frames[min(index, detail.frames.count - 1)]
+            VStack(alignment: .leading, spacing: 14) {
+                if detail.hasVideo {
+                    MomentPlayer(playback: playback)
 
-                VStack(alignment: .leading, spacing: 14) {
-                    PhotoPager(frames: detail.frames, index: $index, markers: markers(detail), range: focusRange,
-                               ticks: ticks(chapters, in: detail.frames),
-                               play: detail.hasVideo ? { playingFrom = $0 } : nil)
-
-                    if let focused, focused.isSpeech {
-                        QuoteCard(fact: focused)
-                            .padding(.horizontal, 20)
+                    if !detail.frames.isEmpty {
+                        Filmstrip(frames: detail.frames, index: $index, markers: markers(detail), range: focusRange,
+                                  ticks: ticks(activities, in: detail.frames),
+                                  inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })
                     }
+                } else if !detail.frames.isEmpty {
+                    PhotoPager(frames: detail.frames, index: $index, markers: markers(detail), range: focusRange,
+                               ticks: ticks(activities, in: detail.frames))
+                }
 
-                    FrameCaption(frame: frame, emphasis: emphasisWords(at: frame.offsetSeconds))
+                if let focused, focused.isSpeech {
+                    QuoteCard(fact: focused)
                         .padding(.horizontal, 20)
                 }
-            }
 
-            VStack(alignment: .leading, spacing: 28) {
-                if !chapters.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        SectionTitle("Scenes")
-
-                        ForEach(chapters) { chapter in
-                            SceneRow(chapter: chapter,
-                                     open: chapterContaining(offset, in: chapters)?.id == chapter.id || focused?.id == chapter.id,
-                                     focusedHere: focused?.id == chapter.id,
-                                     lines: detail.transcript.sentences.filter { chapterContaining($0.start, in: chapters)?.id == chapter.id },
-                                     jump: { jump(to: chapter, in: detail.frames) },
-                                     lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
-                        }
+                Group {
+                    if let activity = activityAt(currentOffset(detail), in: activities) {
+                        ActivitySummary(activity: activity)
+                    } else if let overview = detail.overview {
+                        Text(overview)
+                            .lineSpacing(3)
                     }
                 }
-
-                let outside = detail.transcript.sentences.filter { chapterContaining($0.start, in: chapters) == nil }
-
-                if !outside.isEmpty {
-                    TranscriptSection(lines: outside, title: chapters.isEmpty ? "What was said" : "Also said",
-                                      isExpanded: $showTranscript, lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
-                }
+                .padding(.horizontal, 20)
+                .animation(.easeInOut(duration: 0.35), value: activityAt(currentOffset(detail), in: activities)?.id)
             }
-            .padding(.horizontal, 20)
+
+            if !detail.transcript.isEmpty {
+                TranscriptSection(lines: detail.transcript.sentences, title: "What was said",
+                                  isExpanded: $showTranscript, lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
+                    .padding(.horizontal, 20)
+            }
         }
     }
 
     private func lineRow(_ line: SpokenLine, hasVideo: Bool) -> SpokenLineRow {
         SpokenLineRow(line: line, spoken: isFocusedLine(line), people: people,
-                      play: hasVideo ? { playingFrom = $0 } : nil,
+                      play: hasVideo ? { playback.seek($0, play: true) } : nil,
                       nameSpeaker: { await nameSpeaker(of: line, $0) })
     }
 
-    private func chapters(of detail: MomentDetail) -> [Chapter] {
-        if let chapters = detail.chapters, !chapters.isEmpty { return chapters }
+    private func activityAt(_ offset: Double, in activities: [Activity]) -> Activity? {
+        let covering = activities.filter { $0.start - 0.5 <= offset && offset <= $0.end + 0.5 }
 
-        let summaries = detail.summaries.sorted { $0.offsetSeconds < $1.offsetSeconds }
-
-        return summaries.indices.map { position in
-            let summary = summaries[position]
-            let next = position + 1 < summaries.count ? summaries[position + 1].offsetSeconds : nil
-            let end = next ?? summary.endSeconds ?? summary.offsetSeconds + 60
-
-            return Chapter(id: summary.id, start: summary.offsetSeconds, end: end, title: nil, text: summary.text)
-        }
+        return covering.min { $0.end - $0.start < $1.end - $1.start }
+            ?? activities.last { $0.start <= offset } ?? activities.first
     }
 
-    private func chapterContaining(_ offset: Double, in chapters: [Chapter]) -> Chapter? {
-        chapters.last { $0.start <= offset }
+    private func follow(_ seconds: Double) {
+        guard let detail, let position = nearest(seconds, in: detail.frames), position != index else { return }
+
+        index = position
     }
 
-    private func length(_ detail: MomentDetail, _ chapters: [Chapter]) -> Double {
-        max(detail.frames.last?.offsetSeconds ?? 0, detail.transcript.last?.end ?? 0, chapters.last?.end ?? 0)
+    private func seekToPhoto() {
+        guard let detail, detail.hasVideo, index < detail.frames.count else { return }
+
+        let offset = detail.frames[index].offsetSeconds
+
+        if abs(offset - playback.seconds) > 2 { playback.seek(offset) }
+    }
+
+    private func length(_ detail: MomentDetail, _ activities: [Activity]) -> Double {
+        max(detail.frames.last?.offsetSeconds ?? 0, detail.transcript.last?.end ?? 0, activities.last?.end ?? 0, playback.duration)
     }
 
     private func currentOffset(_ detail: MomentDetail) -> Double {
         if !detail.frames.isEmpty { return detail.frames[min(index, detail.frames.count - 1)].offsetSeconds }
 
-        return focused?.offsetSeconds ?? 0
+        return detail.hasVideo ? playback.seconds : focused?.offsetSeconds ?? 0
     }
 
-    private func ticks(_ chapters: [Chapter], in frames: [Frame]) -> Set<Int> {
-        Set(chapters.compactMap { chapter in frames.firstIndex { $0.offsetSeconds >= chapter.start } })
-    }
-
-    private func jump(to chapter: Chapter, in frames: [Frame]) {
-        guard let position = frames.firstIndex(where: { $0.offsetSeconds >= chapter.start })
-                ?? nearest(chapter.start, in: frames) else { return }
-
-        withAnimation(.snappy) { index = position }
+    private func ticks(_ activities: [Activity], in frames: [Frame]) -> Set<Int> {
+        Set(activities.dropFirst().compactMap { activity in frames.firstIndex { $0.offsetSeconds >= activity.start } })
     }
 
     private var focused: Fact? {
@@ -180,14 +173,6 @@ struct MomentView: View {
         let end = focused.endSeconds ?? focused.offsetSeconds + (focused.kind == "summary" ? 60 : 8)
 
         return focused.offsetSeconds...max(end, focused.offsetSeconds)
-    }
-
-    private func emphasisWords(at offset: Double) -> Set<String> {
-        guard let focused else { return [] }
-
-        if let focusRange, focusRange.contains(offset) { return router.focusWords }
-
-        return abs(focused.offsetSeconds - offset) < 1 ? router.focusWords : []
     }
 
     private func isFocusedLine(_ line: SpokenLine) -> Bool {
@@ -219,16 +204,9 @@ struct MomentView: View {
             withAnimation(.snappy) { index = position }
         }
 
-        let chapters = chapters(of: detail)
-
         if focused.isSpeech, let line = detail.transcript.first(where: isFocusedLine) {
-            if chapterContaining(line.start, in: chapters) == nil { showTranscript = true }
-
+            showTranscript = true
             scroll(scroller, to: "line-\(line.start)")
-        } else if focused.kind == "summary" {
-            if let chapter = chapters.first(where: { $0.id == focused.id }) ?? chapterContaining(focused.offsetSeconds, in: chapters) {
-                scroll(scroller, to: "chapter-\(chapter.id)")
-            }
         }
     }
 
@@ -258,6 +236,11 @@ struct MomentView: View {
             }
 
             detail = loaded
+
+            if loaded.hasVideo {
+                await playback.load(link.id, at: loaded.frames.indices.contains(index) ? loaded.frames[index].offsetSeconds : 0)
+            }
+
             path = await walked?.points ?? []
             people = await known ?? people
             problem = nil

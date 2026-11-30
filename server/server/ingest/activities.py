@@ -14,7 +14,7 @@ happened and who was there. "Me" is the wearer.
 
 Group the scenes into activities: what the person was doing, the way they would describe their own day. An activity
 can be one scene or many; a new one starts where what the person was doing changes, not where the view changes.
-Every scene belongs to exactly one activity. Use only what is given."""
+Every scene belongs to exactly one activity. Use only what is given. In titles and summaries, call the wearer "you"."""
 
 CONVERSATION_INSTRUCTIONS = """\
 You are given what was said in one recording from someone's camera glasses, as numbered passages with times. "Me" is
@@ -32,6 +32,7 @@ happened. Mention only what is given; parts of the day that were not recorded ar
 class Activity(BaseModel):
     title: str = Field(description="A few words on what the person was doing")
     summary: str = Field(description="One or two sentences on what the activity involved and who was there")
+    highlight: str = Field(description="The few words of the summary that carry its main point, copied exactly from it")
     scenes: list[int] = Field(description="The numbers of the scenes that make up this activity")
 
 
@@ -96,7 +97,14 @@ def save_activities(
 
         start, end = members[0]["start"], max(scene["end"] for scene in members)
         event_id = db.save_activity(
-            conn, recording_id, start, end, activity.title, activity.summary, [m["id"] for m in members]
+            conn,
+            recording_id,
+            start,
+            end,
+            activity.title,
+            activity.summary,
+            activity.highlight if activity.highlight in activity.summary else None,
+            [m["id"] for m in members],
         )
         saved.append(
             {

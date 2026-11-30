@@ -55,7 +55,8 @@ struct PhotoPager: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .aspectRatio(4 / 3, contentMode: .fit)
 
-            Filmstrip(frames: frames, index: $index, markers: markers, range: range, ticks: ticks)
+            Filmstrip(frames: frames, index: $index, markers: markers, range: range, ticks: ticks,
+                      inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })
         }
         .sheet(item: $asking) { FrameChat(context: $0) }
         .sheet(item: $inspecting) { PhotoContents(frame: $0) }
@@ -111,6 +112,8 @@ struct Filmstrip: View {
     var markers: [Int: Int] = [:]
     var range: ClosedRange<Double>? = nil
     var ticks: Set<Int> = []
+    let inspect: (Frame) -> Void
+    let ask: (Frame) -> Void
 
     var body: some View {
         ScrollViewReader { strip in
@@ -145,6 +148,15 @@ struct Filmstrip: View {
                                 }
                             }
                             .onTapGesture { withAnimation(.snappy) { index = position } }
+                            .contextMenu {
+                                Button { inspect(frames[position]) } label: {
+                                    Label("What's in this photo", systemImage: "list.bullet")
+                                }
+
+                                Button { ask(frames[position]) } label: {
+                                    Label("Ask about this", systemImage: "bubble.left.and.text.bubble.right")
+                                }
+                            }
                             .id(position)
                     }
                 }

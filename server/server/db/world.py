@@ -407,17 +407,47 @@ def recording_scenes(conn: psycopg.Connection, recording_id: str) -> list[dict]:
 
 
 def save_activity(
-    conn: psycopg.Connection, recording_id: str, start, end, title: str, summary: str, scene_ids: list[int]
+    conn: psycopg.Connection,
+    recording_id: str,
+    start,
+    end,
+    title: str,
+    summary: str,
+    highlight: str | None,
+    scene_ids: list[int],
 ) -> int:
     """Store one activity of a recording, make its scenes part of it, and return its id."""
     activity_id = conn.execute(
-        "insert into event (recording_id, level, parent_id, start_at, end_at, title, summary)"
-        " values (%s, 'activity', %s, %s, %s, %s, %s) returning id",
-        (recording_id, recording_event(conn, recording_id), start, end, title, summary),
+        "insert into event (recording_id, level, parent_id, start_at, end_at, title, summary, highlight)"
+        " values (%s, 'activity', %s, %s, %s, %s, %s, %s) returning id",
+        (recording_id, recording_event(conn, recording_id), start, end, title, summary, highlight),
     ).fetchone()[0]
     conn.execute("update event set parent_id = %s where id = any(%s)", (activity_id, scene_ids))
 
     return activity_id
+
+
+def recording_activities(conn: psycopg.Connection, recording_id: str) -> list[dict]:
+    """Return a recording's activities in order, with where each starts and ends in it, in seconds."""
+    rows = conn.execute(
+        "select e.id, extract(epoch from e.start_at - r.started_at), extract(epoch from e.end_at - r.started_at),"
+        "       e.title, e.summary, e.highlight"
+        "  from event e join recording r on r.id = e.recording_id"
+        " where e.recording_id = %s and e.level = 'activity' order by e.start_at",
+        (recording_id,),
+    )
+
+    return [
+        {
+            "id": event_id,
+            "start": float(start),
+            "end": float(end),
+            "title": title,
+            "summary": summary,
+            "highlight": highlight,
+        }
+        for event_id, start, end, title, summary, highlight in rows
+    ]
 
 
 def recording_event(conn: psycopg.Connection, recording_id: str) -> int | None:

@@ -90,6 +90,7 @@ def recording(recording_id: str, conn: psycopg.Connection = Depends(connection))
             }
             for fact in scenes
         ],
+        "activities": db.recording_activities(conn, recording_id),
         "frames": [frame_json(frame) for frame in db.captioned_frames(conn, recording_id)],
         "transcript": db.transcript_lines(conn, recording_id),
         "summaries": [fact_json(fact) for fact in scenes],

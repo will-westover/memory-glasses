@@ -121,23 +121,16 @@ struct MomentDetail: Decodable {
     let place: PlaceTag?
     var title: String? = nil
     var overview: String? = nil
-    var chapters: [Chapter]? = nil
+    var activities: [Activity]? = nil
 }
 
-struct Chapter: Decodable, Identifiable, Hashable {
+struct Activity: Decodable, Identifiable, Hashable {
     let id: Int
     let start: Double
     let end: Double
     let title: String?
-    let text: String
-
-    var label: String {
-        if let title, !title.isEmpty { return title }
-
-        let words = text.split(separator: " ")
-
-        return words.prefix(6).joined(separator: " ") + (words.count > 6 ? "…" : "")
-    }
+    let summary: String
+    let highlight: String?
 }
 
 struct PlaceTag: Decodable, Hashable {
