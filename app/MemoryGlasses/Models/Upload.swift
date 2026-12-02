@@ -5,7 +5,6 @@ struct UploadStatus: Decodable, Identifiable {
     let receivedAt: Date
     let status: String
     let step: String?
-    let momentId: String?
     let error: String?
 }
 
@@ -14,9 +13,7 @@ struct UploadID: Decodable {
 }
 
 struct ReprocessEstimate: Decodable {
-    let frames: Int
     let newFrames: Int
-    let keptCaptions: Int
     let usd: Double?
 }
 

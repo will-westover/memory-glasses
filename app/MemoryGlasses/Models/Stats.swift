@@ -31,6 +31,5 @@ struct EvalRun: Decodable {
 struct Scores: Decodable {
     let questions: Int
     let score: Double
-    let seconds: Double
     let usd: Double
 }

@@ -6,7 +6,6 @@ struct PhotoPager: View {
     var markers: [Int: Int] = [:]
     var range: ClosedRange<Double>? = nil
     var ticks: Set<Int> = []
-    var play: ((Double) -> Void)? = nil
 
     @State private var asking: FrameContext?
     @State private var inspecting: Frame?
@@ -20,19 +19,6 @@ struct PhotoPager: View {
                         .overlay(alignment: .bottomLeading) {
                             Badge(clock(frames[position].offsetSeconds), monospaced: true)
                                 .padding(10)
-                        }
-                        .overlay(alignment: .bottomTrailing) {
-                            if let play {
-                                Button { play(frames[position].offsetSeconds) } label: {
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .frame(width: 40, height: 40)
-                                        .background(.ultraThinMaterial, in: Circle())
-                                }
-                                .buttonStyle(.plain)
-                                .padding(10)
-                                .accessibilityLabel("Play from here")
-                            }
                         }
                         .contentShape(.contextMenuPreview, .rounded(Theme.largeRadius))
                         .contextMenu {

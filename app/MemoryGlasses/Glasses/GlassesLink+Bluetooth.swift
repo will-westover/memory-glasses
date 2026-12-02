@@ -53,7 +53,6 @@ extension GlassesLink: CBCentralManagerDelegate {
         settingsCharacteristic = nil
         ackCharacteristic = nil
         updateCharacteristic = nil
-        versionIn = nil
         partialFrame = nil
         isAuthenticated = false
         phoneNonce = nil
@@ -99,7 +98,6 @@ extension GlassesLink: CBPeripheralDelegate {
             case Self.updateStatusCharacteristicID:
                 peripheral.setNotifyValue(true, for: characteristic)
             case Self.versionCharacteristicID:
-                versionIn = characteristic
                 peripheral.readValue(for: characteristic)
             default:
                 break

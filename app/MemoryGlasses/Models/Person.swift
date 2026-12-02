@@ -4,14 +4,13 @@ struct Person: Decodable, Identifiable, Hashable {
     let id: Int
     let name: String?
     let faces: Int
-    let firstSeen: Date
     let lastSeen: Date
     let face: String?
 
     var label: String { name ?? "Unnamed person" }
 }
 
-struct PersonTag: Codable, Hashable {
+struct PersonTag: Decodable, Hashable {
     let id: Int
     let name: String?
     let face: String?
@@ -48,7 +47,6 @@ struct PersonRecording: Decodable, Identifiable {
     let id: String
     let title: String?
     let startedAt: Date
-    let durationSeconds: Double
 
     var fact: Fact {
         Fact(id: -abs(id.hashValue), kind: "recording", at: startedAt, momentId: id, offsetSeconds: 0, text: title ?? "", image: nil)

@@ -1,6 +1,6 @@
 import Foundation
 
-struct Fact: Codable, Identifiable, Hashable {
+struct Fact: Decodable, Identifiable, Hashable {
     let id: Int
     let kind: String
     let at: Date
@@ -23,7 +23,7 @@ extension Fact {
     var isSpeech: Bool { kind == "speech" || kind == "said" }
 }
 
-struct SourcePlace: Codable, Hashable {
+struct SourcePlace: Decodable, Hashable {
     let id: Int
     let name: String?
     let lat: Double?
@@ -32,12 +32,10 @@ struct SourcePlace: Codable, Hashable {
     var label: String { name ?? "Unnamed place" }
 }
 
-struct Answer: Codable {
+struct Answer: Decodable {
     let answer: String
     let found: Bool
     let sources: [Fact]
-    let seconds: Double
-    let usd: Double
     var highlight: Int? = nil
     var layout: String? = nil
     var followUps: [String]? = nil

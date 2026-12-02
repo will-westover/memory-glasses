@@ -61,7 +61,6 @@ final class GlassesLink: NSObject {
     var settingsCharacteristic: CBCharacteristic?
     var ackCharacteristic: CBCharacteristic?
     var updateCharacteristic: CBCharacteristic?
-    var versionIn: CBCharacteristic?
     var firmwareTransfer: (image: Data, bytesSent: Int, bytesConfirmed: Int, version: String, endSent: Bool)?
     var lastUpdateReplyAt = Date()
     var isAuthenticated = false

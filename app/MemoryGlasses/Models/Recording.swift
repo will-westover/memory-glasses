@@ -33,7 +33,6 @@ struct Activity: Decodable, Identifiable, Hashable {
     let id: Int
     let start: Double
     let end: Double
-    let title: String?
     let summary: String
     let highlight: String?
 }

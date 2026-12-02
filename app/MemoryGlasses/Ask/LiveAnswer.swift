@@ -60,7 +60,8 @@ struct StepLine: View {
         case "nearby": "scope"
         case "answer": "text.bubble"
         case "when": "calendar"
-        case "thing", "entity": "cube"
+        case "coverage": "calendar.day.timeline.left"
+        case "thing": "cube"
         default: "sparkle"
         }
     }
