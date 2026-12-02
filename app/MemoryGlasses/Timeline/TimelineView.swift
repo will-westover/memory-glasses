@@ -47,17 +47,7 @@ struct TimelineView: View {
 
                                 ForEach(byDay[day] ?? []) { moment in
                                     NavigationLink(value: MomentRoute(id: moment.id, startedAt: moment.startedAt)) {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            MomentRow(moment: moment)
-
-                                            let marks = router.citedSources(in: moment.id)
-
-                                            if !marks.isEmpty {
-                                                MarkerStrip(duration: moment.durationSeconds,
-                                                            marks: marks.map { ($0.number, $0.fact.offsetSeconds) })
-                                                    .padding(.leading, 70)
-                                            }
-                                        }
+                                        MomentRow(moment: moment)
                                     }
                                 }
                             }
@@ -74,8 +64,11 @@ struct TimelineView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .top) {
-                if router.trail != nil { TrailPill() }
+            .onChange(of: router.timelinePath.count) { _, depth in
+                if depth == 0 { router.clearTrail() }
+            }
+            .onChange(of: router.tab) { _, tab in
+                if tab != .timeline { router.clearTrail() }
             }
             .navigationTitle("Memories")
             .searchable(text: $query, prompt: "Search your memories")
