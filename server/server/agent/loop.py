@@ -14,8 +14,8 @@ from server.agent.reading import fact_line, fact_lines, fact_record, spoken_time
 from server.agent.tools import SEARCH_RESULTS, TOOLS, Asking, read_arguments, run_tool, step_text
 from server.agent.citations import partial_string, shown_so_far
 from server.shared.config import AGENT_MODEL
-from server.agent.search import search_within
-from server.agent.when import question_window
+from server.agent.search import search_within, with_vectors
+from server.agent.when import read_question
 
 MAX_TOOL_ROUNDS = 5
 
@@ -77,7 +77,7 @@ def first_search(run: Run, history: list):
 
     with ThreadPoolExecutor(1) as background:
         vector = background.submit(contextvars.copy_context().run, embed_question, question)
-        asking.window, usd = question_window(asking.conn, question, history)
+        asking.window, phrases, usd = read_question(asking.conn, question, history)
         run.usd += usd
         run.model_calls += 1
 
@@ -86,7 +86,10 @@ def first_search(run: Run, history: list):
             yield step_event("when", f"Looking from {spoken_time(start)} to {spoken_time(end)}")
 
         yield step_event("search", search_step)
-        found = search_within(asking.conn, question, SEARCH_RESULTS, asking.window, asking.recordings, vector.result())
+        searched = with_vectors(asking.conn, phrases)
+        found = search_within(
+            asking.conn, question, SEARCH_RESULTS, asking.window, asking.recordings, vector.result(), searched
+        )
 
     run.show(found)
     run.keep_tool_call("first-search", "search", {"query": question}, fact_lines(found), found, [])

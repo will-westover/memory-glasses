@@ -37,6 +37,15 @@ def test_one_scene_gives_one_fact_per_thing_and_two_of_each_other_kind():
     assert [item["id"] for item in spread(facts, limit=10)] == [1, 3, 4, 5]
 
 
+def test_a_fact_nearly_the_same_as_one_kept_is_skipped():
+    facts = [
+        {"id": fact_id, "kind": "object", "recording_id": "m", "event_id": 10, "thing_id": fact_id}
+        for fact_id in (1, 2, 3)
+    ]
+
+    assert [item["id"] for item in spread(facts, limit=10, alike={(1, 2), (2, 1)})] == [1, 3]
+
+
 def test_a_window_time_without_an_offset_is_local_and_bad_text_is_none():
     from server.agent.when import local_time
 

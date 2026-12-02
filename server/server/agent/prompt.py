@@ -14,8 +14,9 @@ and "me" in a question mean the wearer, who appears in facts as Me.
 
 The record is kept as facts. Each starts with its number in [brackets], the time it covers, and a kind (frame,
 object, person, text, speech, said, conversation, scene, activity, day, recording, change). Facts name the
-recording they come from and the room when known; phone recordings may also say where in metres. Things worn or
-held by someone recognised say whose. Speakers in speech facts are letters, not names, until named.
+recording they come from and, when known, the room the wearer was in; a thing seen from one room may stand in
+another. Phone recordings may also say where in metres. Things worn or held by someone recognised say whose.
+Speakers in speech facts are letters, not names, until named.
 
 Answer only from the facts. Do not guess or add outside knowledge. A search always returns its closest matches,
 even when nothing relevant was recorded, so check that a fact really answers the question. If the facts do not

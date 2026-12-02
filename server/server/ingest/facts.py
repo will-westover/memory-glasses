@@ -34,6 +34,11 @@ def at_place(place: str | None, room: str | None = None) -> str:
     return (f" Room: {room}." if room else "") + (f" At {place}." if place else "")
 
 
+def seen_from(place: str | None, room: str | None) -> str:
+    """Return where the wearer stood when a thing was seen, e.g. ' Seen from the Kitchen. At Home.', or nothing."""
+    return (f" Seen from the {room}." if room else "") + at_place(place)
+
+
 def first_sentence(text: str) -> str:
     """Return the text up to its first full stop."""
     head, stop, _ = text.partition(". ")
@@ -139,7 +144,8 @@ def object_facts(sightings: list[dict], frames: dict, where: str, context: str) 
 
 def scene_facts(stored: dict, scene: dict, frames: list[dict], passages: list[list[dict]]) -> list[dict]:
     """Return one scene's summary, and a fact for each thing, person and piece of text seen in it."""
-    where = at_place(stored["place"], frames[0].get("room") if frames else None)
+    room = frames[0].get("room") if frames else None
+    where = at_place(stored["place"], room)
     context = first_sentence(scene["summary"] if scene["summary"] else frames[0]["summary"] if frames else "")
     in_scene = {"event_id": scene["id"]}
     facts = []
@@ -157,7 +163,8 @@ def scene_facts(stored: dict, scene: dict, frames: list[dict], passages: list[li
         for sighting in stored["sightings"]
         if sighting["event_id"] == scene["id"] and sighting["kind"] == "object" and sighting["frame_id"] in by_id
     ]
-    facts += [{**item, **in_scene} for item in object_facts(things, by_id, where, context)]
+    seen = seen_from(stored["place"], room)
+    facts += [{**item, **in_scene} for item in object_facts(things, by_id, seen, context)]
 
     people = grouped_by(
         frames, lambda frame: sorted({(p["id"], p["name"]) for p in frame.get("people", []) if p["name"]})

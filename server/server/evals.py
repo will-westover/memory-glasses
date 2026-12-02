@@ -18,9 +18,9 @@ from server import db
 from server.shared import llm, storage
 
 from server.agent import ask_agent, ask_plain
-from server.agent.search import search_within
+from server.agent.search import search_within, with_vectors
 from server.agent.tools import SEARCH_RESULTS
-from server.agent.when import question_window
+from server.agent.when import read_question
 from server.shared.config import AGENT_MODEL, DATA_DIR, JUDGE_MODEL, SERVER_DIR
 
 QUESTION_FILES = (SERVER_DIR / "evals" / "questions.json", DATA_DIR / "evals" / "questions.json")
@@ -437,8 +437,10 @@ def answer_all(jobs: list[tuple], model: str, parallel: int, batch: int) -> list
 
 def search_one(conn, question: dict) -> dict:
     """Run the agent's first search for one question and return whether it found the evidence and photos."""
-    window, usd = question_window(conn, question["question"])
-    found = search_within(conn, question["question"], SEARCH_RESULTS, window, question["moments"])
+    window, phrases, usd = read_question(conn, question["question"])
+    found = search_within(
+        conn, question["question"], SEARCH_RESULTS, window, question["moments"], phrases=with_vectors(conn, phrases)
+    )
     evidence = question.get("evidence")
     photos = question.get("photos")
 

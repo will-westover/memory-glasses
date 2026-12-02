@@ -83,8 +83,10 @@ A recording made in the app skips steps 1 to 5: it uploads the video straight to
 1. You type it in the app: [ChatView.swift](app/MemoryGlasses/Ask/ChatView.swift).
 2. The app posts it and reads the answer as it streams: [ConversationStore.swift](app/MemoryGlasses/Ask/ConversationStore.swift)
    to `POST /conversations/{id}/ask/stream` in [api/chats.py](server/server/api/chats.py).
-3. The question is searched straight away: its time is worked out while it is embedded, then search looks in that
-   time first, finds facts by meaning and by keyword, merges the two, and keeps one fact per thing per scene:
+3. The question is searched straight away: while it is embedded, one call works out its time and writes a few
+   search phrases worded like the facts. Search looks in that time first, finds facts by meaning and by keyword for
+   the question and each phrase, merges them, and keeps one fact per thing per scene, skipping things in a scene
+   described in nearly the same words:
    [agent/search.py](server/server/agent/search.py), [agent/when.py](server/server/agent/when.py).
 4. The agent answers from those facts, or calls tools (search, timeline, coverage, thing, nearby) until it can;
    every fact it reads names its recording. The prompt is in [agent/prompt.py](server/server/agent/prompt.py), the

@@ -7,8 +7,8 @@ from server.agent.answer import Answer, answer_result
 from server.agent.prompt import PLAIN_NOTES, instructions
 from server.agent.reading import fact_lines
 from server.shared.config import AGENT_MODEL
-from server.agent.search import search_within
-from server.agent.when import question_window
+from server.agent.search import search_within, with_vectors
+from server.agent.when import read_question
 
 PLAIN_RESULTS = 10
 
@@ -18,8 +18,8 @@ def ask_plain(conn, question: str, model: str = AGENT_MODEL, recordings: list[st
     llm.require_price(model)
     started = time.monotonic()
 
-    window, when_usd = question_window(conn, question)
-    facts = search_within(conn, question, PLAIN_RESULTS, window, recordings)
+    window, phrases, when_usd = read_question(conn, question)
+    facts = search_within(conn, question, PLAIN_RESULTS, window, recordings, phrases=with_vectors(conn, phrases))
 
     response = llm.client().responses.parse(
         model=model,
