@@ -61,9 +61,11 @@ struct Composer: View {
                         }
                     }
                     .onEnded { _ in
-                        dictation.stop()
+                        Task {
+                            if let heard = await dictation.finish() { text = heard }
 
-                        if canSend { send() }
+                            if canSend { send() }
+                        }
                     }
             )
             .accessibilityLabel("Hold to talk")

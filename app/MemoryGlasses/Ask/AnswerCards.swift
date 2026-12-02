@@ -199,11 +199,25 @@ struct QuoteCard: View {
         }
 
         if let player {
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
             player.play()
             playing = true
+            await watch(player)
             return
         }
 
+        guard let loaded = await loadClip() else {
+            silent = true
+            return
+        }
+
+        loaded.play()
+        player = loaded
+        playing = true
+        await watch(loaded)
+    }
+
+    private func loadClip() async -> AVAudioPlayer? {
         loading = true
         defer { loading = false }
 
@@ -220,17 +234,18 @@ struct QuoteCard: View {
 
             try AVAudioSession.sharedInstance().setCategory(.playback)
 
-            let loaded = try AVAudioPlayer(data: data)
-            loaded.play()
-            player = loaded
-            playing = true
-
-            try? await Task.sleep(for: .seconds(loaded.duration))
-
-            if !loaded.isPlaying { playing = false }
+            return try AVAudioPlayer(data: data)
         } catch {
-            silent = true
+            return nil
         }
+    }
+
+    private func watch(_ clip: AVAudioPlayer) async {
+        while clip.isPlaying {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+
+        if player === clip { playing = false }
     }
 }
 
@@ -252,6 +267,8 @@ struct PlaceCard: View {
 @MainActor
 @Observable
 final class Dictation {
+    static let finalWait = 1.5
+
     private(set) var listening = false
     var problem: String?
 
@@ -259,13 +276,17 @@ final class Dictation {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var starting = false
+    private var finishing = false
     private var released = false
+    private var transcript = ""
+    private var waitingForFinal: CheckedContinuation<Void, Never>?
 
     func start(update: @escaping (String) -> Void) async {
-        guard !listening, !starting else { return }
+        guard !listening, !starting, !finishing else { return }
 
         starting = true
         released = false
+        transcript = ""
         defer { starting = false }
 
         guard await speechAllowed(), await AVAudioApplication.requestRecordPermission() else {
@@ -297,8 +318,8 @@ final class Dictation {
             self.request = request
             listening = true
 
-            task = Self.recognise(request, with: recognizer) { text in
-                Task { @MainActor in update(text) }
+            task = Self.recognise(request, with: recognizer) { [weak self] text, final in
+                Task { @MainActor in self?.heard(text, final: final, update: update) }
             }
         } catch {
             problem = error.localizedDescription
@@ -306,20 +327,65 @@ final class Dictation {
         }
     }
 
-    func stop() {
+    func finish() async -> String? {
         released = true
 
-        guard listening else { return }
+        guard listening else { return nil }
+
+        finishing = true
+        defer { finishing = false }
 
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
-        task?.finish()
+        listening = false
+
+        await withCheckedContinuation { continuation in
+            waitingForFinal = continuation
+
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(Self.finalWait))
+                self.stopWaiting()
+            }
+        }
+
+        stop()
+
+        return transcript
+    }
+
+    func stop() {
+        released = true
+
+        if listening {
+            engine.stop()
+            engine.inputNode.removeTap(onBus: 0)
+            request?.endAudio()
+        }
+
+        task?.cancel()
         request = nil
         task = nil
         listening = false
+        stopWaiting()
 
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? session.setCategory(.playback)
+    }
+
+    private func heard(_ text: String, final: Bool, update: (String) -> Void) {
+        guard listening || waitingForFinal != nil else { return }
+
+        transcript = text
+        update(text)
+
+        if final { stopWaiting() }
+    }
+
+    private func stopWaiting() {
+        waitingForFinal?.resume()
+        waitingForFinal = nil
     }
 
     nonisolated private static func tap(_ input: AVAudioInputNode, into request: SFSpeechAudioBufferRecognitionRequest) {
@@ -329,11 +395,11 @@ final class Dictation {
     }
 
     nonisolated private static func recognise(_ request: SFSpeechAudioBufferRecognitionRequest, with recognizer: SFSpeechRecognizer,
-                                              heard: @escaping @Sendable (String) -> Void) -> SFSpeechRecognitionTask {
+                                              heard: @escaping @Sendable (String, Bool) -> Void) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, _ in
-            guard let text = result?.bestTranscription.formattedString else { return }
+            guard let result else { return }
 
-            heard(text)
+            heard(result.bestTranscription.formattedString, result.isFinal)
         }
     }
 

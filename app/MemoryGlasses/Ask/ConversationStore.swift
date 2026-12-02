@@ -101,11 +101,7 @@ final class ConversationStore {
     func search(_ text: String) async {
         query = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        var path = "/conversations"
-
-        if !query.isEmpty, let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "?q=\(encoded)"
-        }
+        let path = withQuery("/conversations", query.isEmpty ? [] : [("q", query)])
 
         do {
             summaries = try await API.current.get(path)
@@ -124,11 +120,8 @@ final class ConversationStore {
         loadingMore = true
         defer { loadingMore = false }
 
-        var path = "/conversations?before=\(ISO8601DateFormatter().string(from: oldest.addingTimeInterval(1)))"
-
-        if !query.isEmpty, let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "&q=\(encoded)"
-        }
+        let before = ("before", ISO8601DateFormatter().string(from: oldest.addingTimeInterval(1)))
+        let path = withQuery("/conversations", [before] + (query.isEmpty ? [] : [("q", query)]))
 
         guard let next: [ConversationSummary] = try? await API.current.get(path) else { return }
 
@@ -140,7 +133,8 @@ final class ConversationStore {
     func load(_ id: UUID) async {
         do {
             let detail: ConversationDetail = try await API.current.get("/conversations/\(id)")
-            turns[id] = detail.turns
+            let local = (turns[id] ?? []).filter { turn in !detail.turns.contains { $0.id == turn.id } }
+            turns[id] = detail.turns + local
         } catch {
             problem = error.localizedDescription
         }
@@ -178,10 +172,30 @@ final class ConversationStore {
                 updateTurn(pending.id, in: id) { $0 = answered }
             }
         } catch {
-            updateTurn(pending.id, in: id) { $0.problem = error.localizedDescription }
+            let dropped = !(error is APIError) && (error as? StreamFailure)?.dropped != false
+            let saved = dropped ? await savedTurn(in: id) : nil
+
+            updateTurn(pending.id, in: id) { turn in
+                if let saved { turn = saved } else { turn.problem = error.localizedDescription }
+            }
         }
 
         await refresh()
+    }
+
+    private func savedTurn(in id: UUID) async -> Turn? {
+        for wait in [0, 3, 10] {
+            try? await Task.sleep(for: .seconds(wait))
+
+            let known = Set((turns[id] ?? []).map(\.id))
+
+            if let detail: ConversationDetail = try? await API.current.get("/conversations/\(id)"),
+               let found = detail.turns.last(where: { !known.contains($0.id) }) {
+                return found
+            }
+        }
+
+        return nil
     }
 
     private func stream(_ body: ChatQuestion, in id: UUID, turn: UUID) async throws -> Turn? {
@@ -226,13 +240,13 @@ final class ConversationStore {
                 return try API.decoder.decode(Turn.self, from: data)
             case "error":
                 let problem = (try? API.decoder.decode(StreamProblem.self, from: data))?.message
-                throw StreamFailure(message: problem ?? "The answer stopped partway.")
+                throw StreamFailure(message: problem ?? "The answer stopped partway.", dropped: false)
             default:
                 break
             }
         }
 
-        throw StreamFailure(message: "The answer stopped partway.")
+        throw StreamFailure(message: "The answer stopped partway.", dropped: true)
     }
 
     func delete(_ ids: [UUID]) async {
@@ -280,6 +294,7 @@ final class ConversationStore {
 
 struct StreamFailure: LocalizedError {
     let message: String
+    let dropped: Bool
 
     var errorDescription: String? { message }
 }
