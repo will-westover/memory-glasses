@@ -11,6 +11,7 @@ struct CitedText: View {
     var body: some View {
         Text(attributed)
             .lineSpacing(3)
+            .tint(.primary)
             .textSelection(.enabled)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == "source", let number = Int(url.host() ?? ""), sources.indices.contains(number - 1) else {
@@ -27,20 +28,23 @@ struct CitedText: View {
         var result = AttributedString()
         var rest = Substring(text)
 
-        while let match = rest.firstMatch(of: /\[(\d+)\]/) {
-            result += AttributedString(String(rest[..<match.range.lowerBound]))
+        while let match = rest.firstMatch(of: /\s*\[(\d+)\]/) {
+            let before = String(rest[..<match.range.lowerBound])
+            let (plain, cited) = CitedText.split(before)
 
-            var marker = AttributedString(" \(match.1) ")
-            marker.font = .caption2.weight(.bold).monospacedDigit()
-            marker.baselineOffset = 5
-            marker.foregroundColor = .secondary
-            marker.backgroundColor = Color(.tertiarySystemFill)
+            result += AttributedString(plain)
 
-            if let number = Int(match.1), sources.indices.contains(number - 1) {
-                marker.link = URL(string: "source://\(number)")
+            if !cited.isEmpty {
+                var span = AttributedString(cited)
+
+                if let number = Int(match.1), sources.indices.contains(number - 1) {
+                    span.link = URL(string: "source://\(number)")
+                    span.underlineStyle = Text.LineStyle(pattern: .dot, color: .secondary)
+                }
+
+                result += span
             }
 
-            result += marker
             rest = rest[match.range.upperBound...]
         }
 
@@ -48,11 +52,25 @@ struct CitedText: View {
 
         return result
     }
+
+    static func split(_ text: String) -> (plain: String, cited: String) {
+        let ends = [". ", "! ", "? ", "; "]
+        var start = ends.compactMap { text.range(of: $0, options: .backwards)?.upperBound }.max() ?? text.startIndex
+
+        while start < text.endIndex, text[start].isWhitespace || text[start].isPunctuation {
+            start = text.index(after: start)
+        }
+
+        if text[start...].hasPrefix("and ") {
+            start = text.index(start, offsetBy: 4)
+        }
+
+        return (String(text[..<start]), String(text[start...]))
+    }
 }
 
 struct FeaturedSourceCard: View {
     let fact: Fact
-    var number: Int? = nil
 
     @Environment(\.openSource) private var openSource
 
@@ -73,7 +91,7 @@ struct FeaturedSourceCard: View {
                         }
                 }
 
-                SourceStamp(fact: fact, number: number)
+                SourceStamp(fact: fact)
                     .padding(10)
             }
             .frame(maxWidth: .infinity)

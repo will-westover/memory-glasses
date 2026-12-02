@@ -102,7 +102,7 @@ struct AnswerView: View {
             }
 
             if let featured = answer.featuredSource {
-                FeaturedSourceCard(fact: featured, number: number(of: featured))
+                FeaturedSourceCard(fact: featured)
             }
 
             CitedText(text: answer.answer, sources: answer.sources, open: openSource)
@@ -112,7 +112,7 @@ struct AnswerView: View {
             if !remainingSources.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(remainingSources) { SourceChip(fact: $0, number: number(of: $0)) }
+                        ForEach(remainingSources) { SourceChip(fact: $0) }
                     }
                 }
                 .scrollClipDisabled()
@@ -143,14 +143,10 @@ struct AnswerView: View {
         answer.sources.filter { $0 != answer.featuredSource }.sorted { $0.at < $1.at }
     }
 
-    private func number(of fact: Fact) -> Int? {
-        answer.sources.firstIndex(of: fact).map { $0 + 1 }
-    }
 }
 
 struct SourceChip: View {
     let fact: Fact
-    var number: Int? = nil
 
     @Environment(\.openSource) private var openSource
 
@@ -171,7 +167,7 @@ struct SourceChip: View {
                         }
                 }
 
-                SourceStamp(fact: fact, number: number)
+                SourceStamp(fact: fact)
                     .padding(6)
             }
             .frame(width: 128, height: 96)
@@ -184,20 +180,12 @@ struct SourceChip: View {
 
 struct SourceStamp: View {
     let fact: Fact
-    var number: Int? = nil
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let number {
-                Text("\(number)")
-                    .font(.caption2.weight(.bold).monospacedDigit())
-            }
-
-            Text(fact.at.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
-                .font(.caption2.weight(.semibold))
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(.ultraThinMaterial, in: Capsule())
+        Text(fact.at.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(.ultraThinMaterial, in: Capsule())
     }
 }

@@ -12,22 +12,20 @@ struct MarkerStrip: View {
                     .frame(height: 4)
 
                 ForEach(marks, id: \.number) { mark in
-                    Text("\(mark.number)")
-                        .font(.system(size: 9, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.black)
-                        .frame(width: 15, height: 15)
-                        .background(Color.yellow, in: Circle())
+                    Circle()
+                        .fill(Color.yellow)
+                        .frame(width: 9, height: 9)
                         .offset(x: position(mark.offset, width: space.size.width))
                 }
             }
-            .frame(height: 16)
+            .frame(height: 10)
         }
-        .frame(height: 16)
+        .frame(height: 10)
     }
 
     private func position(_ offset: Double, width: CGFloat) -> CGFloat {
         let share = duration > 0 ? min(max(offset / duration, 0), 1) : 0
 
-        return share * (width - 15)
+        return share * (width - 9)
     }
 }

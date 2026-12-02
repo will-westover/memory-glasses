@@ -21,7 +21,7 @@ struct TrailPill: View {
                         .disabled(trail.index == 0)
                         .accessibilityLabel("Previous source")
 
-                    Text("\(trail.fromSearch ? "Result" : "Source") \(trail.index + 1) of \(trail.sources.count)")
+                    Text(trail.fromSearch ? "Results" : "Sources")
                         .font(.subheadline.monospacedDigit())
 
                     Button { router.stepSource(by: 1) } label: { Image(systemName: "chevron.right") }

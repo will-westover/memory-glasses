@@ -129,13 +129,11 @@ struct Filmstrip: View {
                                             lineWidth: position == index ? 2.5 : inRange(position) ? 2 : 0)
                             }
                             .overlay(alignment: .topLeading) {
-                                if let number = markers[position] {
-                                    Text("\(number)")
-                                        .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(.black)
-                                        .frame(width: 16, height: 16)
-                                        .background(Color.yellow, in: Circle())
-                                        .offset(x: -3, y: -3)
+                                if markers[position] != nil {
+                                    Circle()
+                                        .fill(Color.yellow)
+                                        .frame(width: 9, height: 9)
+                                        .offset(x: -2, y: -2)
                                 }
                             }
                             .opacity(position == index || inRange(position) || markers[position] != nil ? 1 : 0.55)
