@@ -42,9 +42,7 @@ struct StepLine: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(step.images, id: \.self) { image in
-                            FrameImage(path: image, small: true)
-                                .frame(width: 44, height: 44)
-                                .clipShape(.rounded(Theme.smallRadius))
+                            Thumbnail(path: image, width: 44, height: 44)
                         }
                     }
                     .padding(.leading, 26)

@@ -5,24 +5,6 @@ struct AddPhotosSheet: View {
     let currentRate: Double
     let onReprocessed: () async -> Void
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                AddPhotosControl(recordingId: recordingId, currentRate: currentRate, onReprocessed: onReprocessed)
-                    .padding(Theme.gutter)
-            }
-            .navigationTitle("Process photos")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium])
-    }
-}
-
-struct AddPhotosControl: View {
-    let recordingId: String
-    let currentRate: Double
-    let onReprocessed: () async -> Void
-
     @State private var rate = GlassesSettings.maxFramesPerMinute
     @State private var estimate: ReprocessEstimate?
     @State private var loadingEstimate = false
@@ -33,6 +15,18 @@ struct AddPhotosControl: View {
     private var canAdd: Bool { lowest <= GlassesSettings.maxFramesPerMinute }
 
     var body: some View {
+        NavigationStack {
+            ScrollView {
+                controls
+                    .padding(Theme.gutter)
+            }
+            .navigationTitle("Process photos")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium])
+    }
+
+    private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Photos")
 

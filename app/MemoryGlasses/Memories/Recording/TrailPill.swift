@@ -7,10 +7,10 @@ struct TrailPill: View {
         if let trail = router.trail {
             HStack(spacing: 10) {
                 Button {
-                    trail.fromSearch ? router.clearTrail() : router.backToChat()
+                    trail.fromChat ? router.backToChat() : router.clearTrail()
                 } label: {
-                    Label(trail.fromSearch ? "Done" : "Back to chat",
-                          systemImage: trail.fromSearch ? "xmark" : "chevron.left")
+                    Label(trail.fromChat ? "Back to chat" : "Done",
+                          systemImage: trail.fromChat ? "chevron.left" : "xmark")
                         .font(.subheadline.weight(.semibold))
                 }
 
@@ -21,7 +21,7 @@ struct TrailPill: View {
                         .disabled(trail.index == 0)
                         .accessibilityLabel("Previous source")
 
-                    Text(trail.fromSearch ? "Results" : "Sources")
+                    Text(trail.fromChat ? "Sources" : "Results")
                         .font(.subheadline.monospacedDigit())
 
                     Button { router.stepSource(by: 1) } label: { Image(systemName: "chevron.right") }

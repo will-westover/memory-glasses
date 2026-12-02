@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 
 struct PhotoView: View {
@@ -11,8 +10,7 @@ struct PhotoView: View {
     @State private var detail: RecordingDetail?
     @State private var problem: String?
     @State private var index = 0
-    @State private var player: AVAudioPlayer?
-    @State private var audioState = "Listen from here"
+    @State private var clip = ClipPlayer()
     @State private var showDetails = false
 
     var body: some View {
@@ -33,7 +31,7 @@ struct PhotoView: View {
         .navigationTitle(fact.at.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .onDisappear { player?.stop() }
+        .onDisappear { clip.stop() }
     }
 
     private func content(_ detail: RecordingDetail) -> some View {
@@ -75,13 +73,20 @@ struct PhotoView: View {
 
     private var listenButton: some View {
         Button { Task { await toggleAudio() } } label: {
-            Label(audioState, systemImage: player?.isPlaying == true ? "stop.fill" : "play.fill")
+            Label(listenTitle, systemImage: clip.playing ? "stop.fill" : "play.fill")
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(Color.primary, in: Capsule())
                 .foregroundStyle(Color(.systemBackground))
         }
+    }
+
+    private var listenTitle: String {
+        if clip.loading { return "Loading…" }
+        if clip.playing { return "Stop" }
+
+        return clip.failed ? "No sound here" : "Listen from here"
     }
 
     @ViewBuilder
@@ -134,28 +139,16 @@ struct PhotoView: View {
     }
 
     private func toggleAudio() async {
-        if let player, player.isPlaying {
-            player.stop()
-            audioState = "Listen from here"
+        if clip.playing {
+            clip.stop()
             return
         }
 
         guard let frames = detail?.frames, !frames.isEmpty else { return }
 
         let start = max(0, frames[min(index, frames.count - 1)].offsetSeconds - Self.listenBefore)
-        audioState = "Loading…"
 
-        do {
-            let data = try await API.current.audio(recording: fact.momentId, from: start, to: start + Self.listenFor)
-            try AVAudioSession.sharedInstance().setCategory(.playback)
-
-            let loaded = try AVAudioPlayer(data: data)
-            loaded.play()
-            player = loaded
-            audioState = "Stop"
-        } catch {
-            audioState = "No sound here"
-        }
+        await clip.start { try await API.current.audio(recording: fact.momentId, from: start, to: start + Self.listenFor) }
     }
 
     private func load() async {
@@ -175,8 +168,6 @@ struct PhotoView: View {
             return exact
         }
 
-        let nearest = frames.indices.min { abs(frames[$0].offsetSeconds - fact.offsetSeconds) < abs(frames[$1].offsetSeconds - fact.offsetSeconds) }
-
-        return nearest ?? 0
+        return frames.nearest(to: fact.offsetSeconds) ?? 0
     }
 }

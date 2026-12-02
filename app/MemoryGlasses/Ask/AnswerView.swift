@@ -7,10 +7,7 @@ struct AnswerView: View {
     var ask: (String) -> Void = { _ in }
 
     @Environment(Router.self) private var router
-
-    private var openSource: (Fact) -> Void {
-        { [router, answer, question] fact in router.open(fact, answer: answer, question: question) }
-    }
+    @Environment(\.chatInSheet) private var inSheet
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -21,7 +18,7 @@ struct AnswerView: View {
             }
 
             if let featured = answer.featuredSource {
-                FeaturedSourceCard(fact: featured)
+                SourceCard(fact: featured, open: openSource)
             }
 
             CitedText(text: answer.answer, sources: answer.sources, open: openSource)
@@ -31,7 +28,7 @@ struct AnswerView: View {
             if !remainingSources.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(remainingSources) { SourceChip(fact: $0) }
+                        ForEach(remainingSources) { SourceCard(fact: $0, small: true, open: openSource) }
                     }
                 }
                 .scrollClipDisabled()
@@ -41,25 +38,21 @@ struct AnswerView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(followUps, id: \.self) { question in
-                            Button { ask(question) } label: {
-                                Text(question)
-                                    .font(.subheadline)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 9)
-                                    .overlay(Capsule().stroke(Color(.separator)))
-                            }
-                            .buttonStyle(.plain)
+                            Button(question) { ask(question) }
+                                .buttonStyle(.outline)
                         }
                     }
                 }
                 .scrollClipDisabled()
             }
         }
-        .environment(\.openSource, openSource)
     }
 
     private var remainingSources: [Fact] {
         answer.sources.filter { $0 != answer.featuredSource }.sorted { $0.at < $1.at }
     }
 
+    private func openSource(_ fact: Fact) {
+        router.open(fact, answer: answer, question: question, fromChat: !inSheet)
+    }
 }

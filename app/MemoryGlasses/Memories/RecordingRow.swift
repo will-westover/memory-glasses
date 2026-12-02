@@ -5,9 +5,7 @@ struct RecordingRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            FrameImage(path: recording.cover, small: true)
-                .frame(width: 56, height: 56)
-                .clipShape(.rounded(Theme.mediumRadius))
+            Thumbnail(path: recording.cover, width: 56, height: 56, radius: Theme.mediumRadius)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

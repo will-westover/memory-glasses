@@ -57,9 +57,7 @@ struct MemoriesSearch: View {
         let start = recording?.startedAt ?? group.hits[0].fact.route.startedAt
 
         return VStack(alignment: .leading, spacing: 6) {
-            Text(start.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+            SectionTitle(start.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))
                 .textCase(nil)
 
             if let recording {
@@ -76,9 +74,7 @@ struct HitRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            FrameImage(path: fact.image, small: true)
-                .frame(width: 64, height: 48)
-                .clipShape(.rounded(Theme.smallRadius))
+            Thumbnail(path: fact.image, width: 64, height: 48)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(fact.at.formatted(date: .omitted, time: .shortened))

@@ -45,11 +45,9 @@ struct RoomView: View {
 
     private func load() async {
         do {
-            let data = try await API.current.download("/moments/\(recordingId)/mesh")
-            let file = FileManager.default.temporaryDirectory.appending(path: "room-\(recordingId).obj")
-            try data.write(to: file)
+            let mesh = try await RoomScene.mesh(of: recordingId)
 
-            scene = try RoomScene.build(mesh: file, layers: [SceneLayer(path: path, frames: frames, color: .systemOrange)])
+            scene = try RoomScene.build(mesh: mesh, layers: [SceneLayer(path: path, frames: frames, color: .systemOrange)])
         } catch {
             problem = error.localizedDescription
         }

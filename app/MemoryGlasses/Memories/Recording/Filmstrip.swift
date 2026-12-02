@@ -14,9 +14,7 @@ struct Filmstrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 6) {
                     ForEach(frames.indices, id: \.self) { position in
-                        FrameImage(path: frames[position].image, small: true)
-                            .frame(width: 56, height: 42)
-                            .clipShape(.rounded(Theme.smallRadius))
+                        Thumbnail(path: frames[position].image, width: 56, height: 42)
                             .overlay {
                                 RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
                                     .stroke(inRange(position) ? Theme.cited : Color.primary,

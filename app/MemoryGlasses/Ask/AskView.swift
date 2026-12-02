@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AskView: View {
     @Environment(ChatStore.self) private var store
-    @Environment(Router.self) private var router
 
     @State private var path = NavigationPath()
     @State private var search = ""
@@ -31,7 +30,6 @@ struct AskView: View {
                     await store.search(search)
                 }
         }
-        .environment(\.openSource) { [router] in router.open($0) }
     }
 
     @ViewBuilder
@@ -44,11 +42,7 @@ struct AskView: View {
             List {
                 ForEach(groups) { group in
                     Section {
-                        Text(group.title)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .listRowSeparator(.hidden)
-                            .padding(.top, 8)
+                        GroupHeader(group.title)
 
                         ForEach(group.chats) { chat in
                             NavigationLink(value: chat.id) { ChatRow(chat: chat) }

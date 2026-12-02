@@ -18,11 +18,7 @@ struct PhotoPager: View {
                     FrameImage(path: frames[position].image)
                         .clipShape(.rounded(Theme.largeRadius))
                         .overlay(alignment: .bottomLeading) {
-                            Text(clock(frames[position].offsetSeconds))
-                                .font(.caption2.weight(.semibold).monospacedDigit())
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(.ultraThinMaterial, in: Capsule())
+                            Badge(clock(frames[position].offsetSeconds), monospaced: true)
                                 .padding(10)
                         }
                         .overlay(alignment: .bottomTrailing) {
@@ -58,7 +54,7 @@ struct PhotoPager: View {
             Filmstrip(frames: frames, index: $index, markers: markers, range: range, ticks: ticks,
                       inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })
         }
-        .sheet(item: $asking) { FrameChat(context: $0) }
+        .sheet(item: $asking) { ChatSheet(context: $0) }
         .sheet(item: $inspecting) { PhotoContents(frame: $0) }
     }
 }

@@ -15,6 +15,8 @@ struct PersonTag: Codable, Hashable {
     let id: Int
     let name: String?
     let face: String?
+
+    var label: String { name ?? "Unnamed person" }
 }
 
 struct NameUpdate: Encodable {

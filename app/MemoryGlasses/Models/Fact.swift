@@ -28,6 +28,8 @@ struct SourcePlace: Codable, Hashable {
     let name: String?
     let lat: Double?
     let lon: Double?
+
+    var label: String { name ?? "Unnamed place" }
 }
 
 struct Answer: Codable {

@@ -63,7 +63,7 @@ struct RecordingView: View {
         .onDisappear { playback.stop() }
         .onChange(of: playback.seconds) { follow(playback.seconds) }
         .onChange(of: index) { seekToPhoto() }
-        .sheet(item: $asking) { FrameChat(context: $0) }
+        .sheet(item: $asking) { ChatSheet(context: $0) }
         .sheet(item: $inspecting) { PhotoContents(frame: $0) }
         .fullScreenCover(isPresented: $showingRoom) {
             RoomView(recordingId: route.id, frames: detail?.frames ?? [], path: path) { picked in index = picked }
@@ -154,7 +154,7 @@ struct RecordingView: View {
     }
 
     private func follow(_ seconds: Double) {
-        guard let detail, let position = nearest(seconds, in: detail.frames), position != index else { return }
+        guard let detail, let position = detail.frames.nearest(to: seconds), position != index else { return }
 
         indexFromPlayback = position
         index = position
@@ -213,7 +213,7 @@ struct RecordingView: View {
         var result: [Int: Int] = [:]
 
         for (number, fact) in router.citedSources(in: route.id) {
-            if let position = nearest(fact.offsetSeconds, in: detail.frames), result[position] == nil {
+            if let position = detail.frames.nearest(to: fact.offsetSeconds), result[position] == nil {
                 result[position] = number
             }
         }
@@ -221,14 +221,10 @@ struct RecordingView: View {
         return result
     }
 
-    private func nearest(_ offset: Double, in frames: [Frame]) -> Int? {
-        frames.indices.min { abs(frames[$0].offsetSeconds - offset) < abs(frames[$1].offsetSeconds - offset) }
-    }
-
     private func applyFocus(_ scroller: ScrollViewProxy) {
         guard let focused, let detail else { return }
 
-        if let position = nearest(focused.offsetSeconds, in: detail.frames) {
+        if let position = detail.frames.nearest(to: focused.offsetSeconds) {
             withAnimation(.snappy) { index = position }
         }
 
@@ -257,9 +253,7 @@ struct RecordingView: View {
             let loaded: RecordingDetail = try await API.current.get("/moments/\(route.id)")
 
             if let focus = route.focus {
-                index = loaded.frames.indices.min {
-                    abs(loaded.frames[$0].offsetSeconds - focus) < abs(loaded.frames[$1].offsetSeconds - focus)
-                } ?? 0
+                index = loaded.frames.nearest(to: focus) ?? 0
             }
 
             detail = loaded

@@ -11,6 +11,16 @@ struct RoomScene: UIViewRepresentable {
     let scene: SCNScene
     let pick: (Int, Int) -> Void
 
+    static func mesh(of recordingId: String) async throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appending(path: "room-\(recordingId).obj")
+
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try await API.current.download("/moments/\(recordingId)/mesh").write(to: file)
+        }
+
+        return file
+    }
+
     static func build(mesh: URL?, layers: [SceneLayer]) throws -> SCNScene {
         let scene = try mesh.map { try SCNScene(url: $0) } ?? SCNScene()
 

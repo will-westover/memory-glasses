@@ -39,11 +39,7 @@ struct MemoriesView: View {
 
                         ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
                             Section {
-                                Text(day.formatted(.dateTime.weekday(.wide).month().day()))
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                                    .listRowSeparator(.hidden)
-                                    .padding(.top, 8)
+                                GroupHeader(day.formatted(.dateTime.weekday(.wide).month().day()))
 
                                 ForEach(byDay[day] ?? []) { recording in
                                     NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {

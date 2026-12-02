@@ -32,11 +32,8 @@ struct PersonView: View {
                 Button { asking = true } label: {
                     Label(isMe ? "Ask about me" : "Ask about \(shownName)", systemImage: "bubble.left")
                         .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .overlay(Capsule().stroke(Color(.separator)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.outline)
             }
             .padding(.vertical)
         }
@@ -66,7 +63,7 @@ struct PersonView: View {
             MergePicker(person: person, others: others) { other in Task { await merge(into: other) } }
         }
         .sheet(isPresented: $asking) {
-            PersonChat(question: isMe ? "What have I been doing lately?" : "What do I know about \(shownName)?")
+            ChatSheet(question: isMe ? "What have I been doing lately?" : "What do I know about \(shownName)?")
         }
         .confirmationDialog("Forget \(shownName)?", isPresented: $confirmingForget, titleVisibility: .visible) {
             Button("Forget", role: .destructive) { Task { await forget() } }

@@ -14,7 +14,7 @@ struct PeopleChips: View {
                             HStack(spacing: 8) {
                                 FaceImage(path: person.face, size: 28)
 
-                                Text(person.name ?? "Unnamed person")
+                                Text(person.label)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(person.name == nil ? .secondary : .primary)
                             }

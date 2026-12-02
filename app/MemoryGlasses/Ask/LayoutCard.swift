@@ -1,4 +1,3 @@
-import AVFoundation
 import MapKit
 import SwiftUI
 
@@ -49,23 +48,20 @@ struct LayoutCard: View {
 struct QuoteCard: View {
     let fact: Fact
 
-    @State private var player: AVAudioPlayer?
-    @State private var playing = false
-    @State private var loading = false
-    @State private var silent = false
+    @State private var clip = ClipPlayer()
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Button { Task { await toggle() } } label: {
-                Image(systemName: silent ? "speaker.slash" : playing ? "pause.fill" : "play.fill")
+                Image(systemName: clip.failed ? "speaker.slash" : clip.playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .frame(width: 36, height: 36)
                     .background(Color(.tertiarySystemFill), in: Circle())
-                    .overlay { if loading { ProgressView() } }
+                    .overlay { if clip.loading { ProgressView() } }
             }
             .buttonStyle(.plain)
-            .disabled(loading || silent)
-            .accessibilityLabel(playing ? "Pause" : "Play what was said")
+            .disabled(clip.loading || clip.failed)
+            .accessibilityLabel(clip.playing ? "Pause" : "Play what was said")
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("“\(fact.text)”")
@@ -79,7 +75,7 @@ struct QuoteCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
-        .onDisappear { player?.stop() }
+        .onDisappear { clip.stop() }
     }
 
     private var caption: String {
@@ -91,60 +87,23 @@ struct QuoteCard: View {
     }
 
     private func toggle() async {
-        if let player, playing {
-            player.pause()
-            playing = false
-            return
-        }
-
-        if let player {
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            player.play()
-            playing = true
-            await watch(player)
-            return
-        }
-
-        guard let loaded = await loadClip() else {
-            silent = true
-            return
-        }
-
-        loaded.play()
-        player = loaded
-        playing = true
-        await watch(loaded)
-    }
-
-    private func loadClip() async -> AVAudioPlayer? {
-        loading = true
-        defer { loading = false }
-
-        do {
-            let data: Data
-
-            if let url = fact.audioUrl {
-                data = try await API.current.download(url)
-            } else {
-                let start = max(0, fact.offsetSeconds - 1)
-                data = try await API.current.audio(recording: fact.momentId, from: start,
-                                                   to: (fact.endSeconds ?? fact.offsetSeconds + 8) + 1)
-            }
-
-            try AVAudioSession.sharedInstance().setCategory(.playback)
-
-            return try AVAudioPlayer(data: data)
-        } catch {
-            return nil
+        if clip.playing {
+            clip.pause()
+        } else if clip.hasClip {
+            await clip.resume()
+        } else {
+            await clip.start(load)
         }
     }
 
-    private func watch(_ clip: AVAudioPlayer) async {
-        while clip.isPlaying {
-            try? await Task.sleep(for: .milliseconds(250))
+    private func load() async throws -> Data {
+        if let url = fact.audioUrl {
+            return try await API.current.download(url)
         }
 
-        if player === clip { playing = false }
+        let start = max(0, fact.offsetSeconds - 1)
+
+        return try await API.current.audio(recording: fact.momentId, from: start, to: (fact.endSeconds ?? fact.offsetSeconds + 8) + 1)
     }
 }
 
@@ -154,7 +113,7 @@ struct PlaceCard: View {
     var body: some View {
         Map(initialPosition: .automatic, interactionModes: []) {
             ForEach(places, id: \.id) { place in
-                Marker(place.name ?? "Unnamed place", systemImage: "mappin",
+                Marker(place.label, systemImage: "mappin",
                        coordinate: CLLocationCoordinate2D(latitude: place.lat ?? 0, longitude: place.lon ?? 0))
             }
         }

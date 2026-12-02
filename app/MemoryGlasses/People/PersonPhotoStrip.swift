@@ -12,15 +12,9 @@ struct PersonPhotoStrip: View {
                     Button {
                         router.openSearch(photos.map(\.fact), at: index, query: "")
                     } label: {
-                        FrameImage(path: photo.image, small: true)
-                            .frame(width: 128, height: 96)
-                            .clipShape(.rounded(Theme.mediumRadius))
+                        Thumbnail(path: photo.image, width: 128, height: 96, radius: Theme.mediumRadius)
                             .overlay(alignment: .bottomLeading) {
-                                Text(whenLast(photo.at))
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(.ultraThinMaterial, in: Capsule())
+                                Badge(whenLast(photo.at))
                                     .padding(6)
                             }
                     }

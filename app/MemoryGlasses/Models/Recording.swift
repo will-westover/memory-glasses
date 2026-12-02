@@ -71,3 +71,9 @@ struct Position: Decodable, Hashable {
 struct WalkedPath: Decodable {
     let points: [[Double]]
 }
+
+extension [Frame] {
+    func nearest(to offset: Double) -> Int? {
+        indices.min { abs(self[$0].offsetSeconds - offset) < abs(self[$1].offsetSeconds - offset) }
+    }
+}

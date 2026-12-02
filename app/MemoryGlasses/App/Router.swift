@@ -7,7 +7,7 @@ enum AppTab: Hashable {
 struct SourceTrail: Equatable {
     let sources: [Fact]
     let words: [Int: Set<String>]
-    let fromSearch: Bool
+    let fromChat: Bool
     var index: Int
 
     var current: Fact { sources[index] }
@@ -28,7 +28,7 @@ final class Router {
         return trail.words[trail.index] ?? []
     }
 
-    func open(_ fact: Fact, answer: Answer? = nil, question: String = "") {
+    func open(_ fact: Fact, answer: Answer? = nil, question: String = "", fromChat: Bool = true) {
         let sources = answer?.sources ?? [fact]
         let index = sources.firstIndex(of: fact) ?? 0
         let words = Dictionary(uniqueKeysWithValues: sources.indices.map { position in
@@ -36,7 +36,7 @@ final class Router {
                                         context: KeywordMatch.sentencesCiting(position + 1, in: answer?.answer ?? "") + " " + question))
         })
 
-        show(SourceTrail(sources: sources, words: words, fromSearch: false, index: index))
+        show(SourceTrail(sources: sources, words: words, fromChat: fromChat, index: index))
     }
 
     func openSearch(_ results: [Fact], at index: Int, query: String) {
@@ -44,7 +44,7 @@ final class Router {
             (position, KeywordMatch.sharedKeywords(source: results[position].text, context: query))
         })
 
-        show(SourceTrail(sources: results, words: words, fromSearch: true, index: index))
+        show(SourceTrail(sources: results, words: words, fromChat: false, index: index))
     }
 
     func stepSource(by change: Int) {
@@ -83,13 +83,6 @@ final class Router {
     }
 }
 
-private struct OpenSourceKey: EnvironmentKey {
-    static let defaultValue: (Fact) -> Void = { _ in }
-}
-
 extension EnvironmentValues {
-    var openSource: (Fact) -> Void {
-        get { self[OpenSourceKey.self] }
-        set { self[OpenSourceKey.self] = newValue }
-    }
+    @Entry var chatInSheet = false
 }

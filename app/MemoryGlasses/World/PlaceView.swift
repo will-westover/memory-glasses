@@ -65,13 +65,7 @@ struct PlaceView: View {
             var mesh: URL?
 
             if let meshMoment = loaded.meshMoment {
-                let file = FileManager.default.temporaryDirectory.appending(path: "room-\(meshMoment).obj")
-
-                if !FileManager.default.fileExists(atPath: file.path) {
-                    try await API.current.download("/moments/\(meshMoment)/mesh").write(to: file)
-                }
-
-                mesh = file
+                mesh = try await RoomScene.mesh(of: meshMoment)
             }
 
             var grouped: [(name: String, frames: [(recording: SceneRecording, frame: Frame)])] = []

@@ -92,13 +92,9 @@ struct ChatView: View {
             ForEach(questions, id: \.self) { suggestion in
                 Button { send(suggestion) } label: {
                     Text(suggestion)
-                        .font(.subheadline)
                         .multilineTextAlignment(.leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .overlay(Capsule().stroke(Color(.separator)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.outline)
             }
         }
     }
@@ -138,9 +134,7 @@ struct FrameContextCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            FrameImage(path: context.image, small: true)
-                .frame(width: 96, height: 72)
-                .clipShape(.rounded(Theme.mediumRadius))
+            Thumbnail(path: context.image, width: 96, height: 72, radius: Theme.mediumRadius)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(context.at.formatted(.dateTime.weekday(.wide).hour().minute()))
