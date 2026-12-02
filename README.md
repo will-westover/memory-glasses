@@ -1,7 +1,7 @@
 # Memory Glasses
 
 Camera glasses that record what you see and hear, and an agent that answers any question about it: what a sign
-said, who you talked to, what you were doing, where something is. CS class final project.
+said, who you talked to, what you were doing, where something is. CS class final project; the final report is [REPORT.md](REPORT.md).
 
 ## Where things live
 
