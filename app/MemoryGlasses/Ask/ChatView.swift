@@ -4,7 +4,7 @@ struct ChatView: View {
     let id: UUID
     let newChat: () -> Void
 
-    @Environment(ConversationStore.self) private var store
+    @Environment(ChatStore.self) private var store
     @Environment(Router.self) private var router
 
     @State private var draft = ""

@@ -172,38 +172,3 @@ struct GlassesStatusCard: View {
         return "\(day.dropFirst(4).prefix(2))/\(day.suffix(2)) \(time.prefix(2)):\(time.suffix(2))"
     }
 }
-
-struct GlassesDisplayPreview: View {
-    let settings: GlassesSettings
-    let lines: [String]
-
-    var body: some View {
-        GeometryReader { space in
-            let width = space.size.width * settings.displayScale
-            let height = space.size.height * settings.displayScale
-            let x = (space.size.width - width) / 2 * (1 + settings.displayX)
-            let y = (space.size.height - height) / 2 * (1 + settings.displayY)
-
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(lines.filter { !$0.isEmpty }, id: \.self) { line in
-                    Text(line)
-                        .font(.system(size: settings.displayLargeText ? 15 : 9, weight: .medium, design: .monospaced))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                }
-            }
-            .foregroundStyle(.white.opacity(0.35 + 0.65 * settings.displayBrightness))
-            .frame(width: width, height: height, alignment: .topLeading)
-            .overlay {
-                if settings.displayScale < 1 || settings.displayPattern {
-                    Rectangle().stroke(.white.opacity(0.4), lineWidth: 0.5)
-                }
-            }
-            .offset(x: x, y: y)
-        }
-        .aspectRatio(2, contentMode: .fit)
-        .padding(4)
-        .background(.black, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .accessibilityLabel("What the glasses show: \(lines.joined(separator: ", "))")
-    }
-}

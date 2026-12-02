@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AskView: View {
-    @Environment(ConversationStore.self) private var store
+    @Environment(ChatStore.self) private var store
     @Environment(Router.self) private var router
 
     @State private var path = NavigationPath()
@@ -11,7 +11,7 @@ struct AskView: View {
         NavigationStack(path: $path) {
             let groups = store.groups()
 
-            chats(groups)
+            chatList(groups)
                 .searchable(text: $search, prompt: "Search chats")
                 .navigationTitle("Ask")
                 .toolbar {
@@ -35,7 +35,7 @@ struct AskView: View {
     }
 
     @ViewBuilder
-    private func chats(_ groups: [ConversationGroup]) -> some View {
+    private func chatList(_ groups: [ChatGroup]) -> some View {
         if !store.loaded {
             PlaceholderRows(count: 8, image: false)
         } else if groups.isEmpty {
@@ -50,12 +50,12 @@ struct AskView: View {
                             .listRowSeparator(.hidden)
                             .padding(.top, 8)
 
-                        ForEach(group.conversations) { conversation in
-                            NavigationLink(value: conversation.id) { ConversationRow(conversation: conversation) }
-                                .task { if conversation.id == groups.last?.conversations.last?.id { await store.loadMore() } }
+                        ForEach(group.chats) { chat in
+                            NavigationLink(value: chat.id) { ChatRow(chat: chat) }
+                                .task { if chat.id == groups.last?.chats.last?.id { await store.loadMore() } }
                         }
                         .onDelete { offsets in
-                            let ids = offsets.map { group.conversations[$0].id }
+                            let ids = offsets.map { group.chats[$0].id }
                             Task { await store.delete(ids) }
                         }
                     }
@@ -93,16 +93,16 @@ struct AskView: View {
     }
 }
 
-struct ConversationRow: View {
-    let conversation: ConversationSummary
+struct ChatRow: View {
+    let chat: ChatSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(conversation.label)
+            Text(chat.label)
                 .font(.body.weight(.medium))
                 .lineLimit(1)
 
-            Text(conversation.preview)
+            Text(chat.preview)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

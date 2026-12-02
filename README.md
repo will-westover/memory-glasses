@@ -77,12 +77,12 @@ changes → overview → activities, conversations and the day → facts, projec
 
 A recording made in the app skips steps 1 to 5: it stays on the phone until it has uploaded straight to storage
 ([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
-[MomentUpload.swift](app/MemoryGlasses/Record/MomentUpload.swift)) and the pipeline runs on it.
+[Uploads.swift](app/MemoryGlasses/Networking/Uploads.swift)) and the pipeline runs on it.
 
 ## What happens to a question
 
 1. You type it in the app: [ChatView.swift](app/MemoryGlasses/Ask/ChatView.swift).
-2. The app posts it and reads the answer as it streams: [ConversationStore.swift](app/MemoryGlasses/Ask/ConversationStore.swift)
+2. The app posts it and reads the answer as it streams: [ChatStore.swift](app/MemoryGlasses/Ask/ChatStore.swift)
    to `POST /conversations/{id}/ask/stream` in [api/chats.py](server/server/api/chats.py).
 3. The question is searched straight away: while it is embedded, one call works out its time and writes a few
    search phrases worded like the facts. Search looks in that time first, finds facts by meaning and by keyword for
@@ -94,7 +94,7 @@ A recording made in the app skips steps 1 to 5: it stays on the phone until it h
    tools in [agent/tools.py](server/server/agent/tools.py) and the loop in [agent/loop.py](server/server/agent/loop.py).
 5. The agent writes the answer with a `[1]` marker after each claim, and its sources are the facts those markers
    name; the raw messages and the cost of every model call are saved: [db/chats.py](server/server/db/chats.py).
-6. Tapping a source opens that recording in Memories at that photo: [MomentView.swift](app/MemoryGlasses/Timeline/MomentView.swift).
+6. Tapping a source opens that recording in Memories at that photo: [RecordingView.swift](app/MemoryGlasses/Memories/Recording/RecordingView.swift).
 
 ## Commands
 
