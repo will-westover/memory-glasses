@@ -22,10 +22,11 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
     private var lastPointAt = Date.distantPast
     private var sending = false
     private var started = false
-    private var users = 0
+    private var holders: Set<String> = []
 
-    func start() {
-        users += 1
+    func start(for holder: String) {
+        holders.insert(holder)
+
         guard !started else { return }
 
         started = true
@@ -42,17 +43,19 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
         manager.startUpdatingLocation()
     }
 
-    func stop() {
-        users = max(0, users - 1)
-        guard users == 0, started else { return }
+    func stop(for holder: String) {
+        holders.remove(holder)
+
+        guard holders.isEmpty, started else { return }
 
         started = false
+        latest = nil
         manager.allowsBackgroundLocationUpdates = false
         manager.stopUpdatingLocation()
     }
 
     func send() async {
-        if let latest, Date().timeIntervalSince(lastPointAt) >= Self.stillHereSeconds {
+        if started, let latest, Date().timeIntervalSince(lastPointAt) >= Self.stillHereSeconds {
             keep(latest, at: Date())
         }
 
@@ -76,6 +79,8 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
+            guard self.started else { return }
+
             for location in locations where location.horizontalAccuracy >= 0 {
                 self.latest = location
                 self.keep(location, at: location.timestamp)

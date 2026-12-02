@@ -11,6 +11,12 @@ enum APIError: LocalizedError {
         case .status(let code): "The server answered with error \(code)."
         }
     }
+
+    var isRefusal: Bool {
+        guard case .status(let code) = self else { return false }
+
+        return (400..<500).contains(code) && ![401, 403, 408, 429].contains(code)
+    }
 }
 
 struct API {
@@ -123,6 +129,15 @@ struct API {
     func audio(moment: String, from start: Double, to end: Double) async throws -> Data {
         try await data(for: request("/moments/\(moment)/audio?start=\(start)&end=\(end)"))
     }
+}
+
+func withQuery(_ path: String, _ items: [(String, String)]) -> String {
+    var components = URLComponents()
+    components.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
+
+    guard let query = components.percentEncodedQuery, !query.isEmpty else { return path }
+
+    return path + "?" + query.replacingOccurrences(of: "+", with: "%2B")
 }
 
 func clock(_ seconds: Double) -> String {

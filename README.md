@@ -75,8 +75,9 @@ changes → overview → activities, conversations and the day → facts, projec
     ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and project again;
     only text that changed is embedded again.
 
-A recording made in the app skips steps 1 to 5: it uploads the video straight to storage
-([MomentUpload.swift](app/MemoryGlasses/Record/MomentUpload.swift)) and the pipeline runs on it.
+A recording made in the app skips steps 1 to 5: it stays on the phone until it has uploaded straight to storage
+([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
+[MomentUpload.swift](app/MemoryGlasses/Record/MomentUpload.swift)) and the pipeline runs on it.
 
 ## What happens to a question
 

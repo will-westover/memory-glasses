@@ -31,23 +31,21 @@ struct DirectUpload: Encodable {
     let extras: [String]
 }
 
-struct DirectUploadLinks: Decodable {
+struct DirectUploadLinks: Codable {
     let id: UUID
     let urls: [String: String]
 }
 
 extension API {
-    func uploadMoment(video: URL, framesPerMinute: Double, placeId: Int? = nil, extras: [(field: String, url: URL)] = [],
-                      progress: @escaping (Double) -> Void) async throws {
+    func startUpload(video: URL, framesPerMinute: Double, placeId: Int?, extras: [String]) async throws -> DirectUploadLinks {
         let start = DirectUpload(framesPerMinute: framesPerMinute.rounded(), placeId: placeId,
-                                 videoSuffix: "." + video.pathExtension.lowercased(), extras: extras.map(\.field))
+                                 videoSuffix: "." + video.pathExtension.lowercased(), extras: extras)
 
-        let links: DirectUploadLinks = try await send("/uploads", method: "POST", body: start)
-        try await uploadDirectly(links, video: video, extras: extras, progress: progress)
+        return try await send("/uploads", method: "POST", body: start)
     }
 
-    private func uploadDirectly(_ links: DirectUploadLinks, video: URL, extras: [(field: String, url: URL)],
-                                progress: @escaping (Double) -> Void) async throws {
+    func uploadDirectly(_ links: DirectUploadLinks, video: URL, extras: [(field: String, url: URL)],
+                        progress: @escaping (Double) -> Void) async throws {
         for (field, file) in extras + [("video", video)] {
             guard let link = links.urls[field], let url = URL(string: link) else { continue }
 

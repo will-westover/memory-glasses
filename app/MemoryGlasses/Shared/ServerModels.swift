@@ -216,6 +216,28 @@ struct GlassesSettings: Codable, Equatable {
     var recording = true
 }
 
+extension GlassesSettings {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let base = GlassesSettings()
+
+        func read<Value: Decodable>(_ key: CodingKeys, _ fallback: Value) -> Value {
+            (try? container.decodeIfPresent(Value.self, forKey: key)) ?? fallback
+        }
+
+        framesPerMinute = read(.framesPerMinute, base.framesPerMinute)
+        displayScale = read(.displayScale, base.displayScale)
+        displayX = read(.displayX, base.displayX)
+        displayY = read(.displayY, base.displayY)
+        displayBrightness = read(.displayBrightness, base.displayBrightness)
+        displayLargeText = read(.displayLargeText, base.displayLargeText)
+        displayMirror = read(.displayMirror, base.displayMirror)
+        displayFlip = read(.displayFlip, base.displayFlip)
+        displayPattern = read(.displayPattern, base.displayPattern)
+        recording = read(.recording, base.recording)
+    }
+}
+
 struct GlassesStatus: Decodable {
     let sending: Bool
     let photos: Int

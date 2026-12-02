@@ -104,9 +104,17 @@ struct RecordView: View {
         case .failed(let message):
             VStack(spacing: 12) {
                 status(message, progress: nil)
-                Button("Close") { dismiss() }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+
+                HStack(spacing: 12) {
+                    if recorder.canRetry {
+                        Button("Try again") { Task { await recorder.upload() } }
+                            .buttonStyle(FilledButton())
+                    }
+
+                    Button("Close") { dismiss() }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                }
             }
         }
     }

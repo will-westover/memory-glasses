@@ -40,6 +40,7 @@ struct MemoryGlassesApp: App {
                 if phase == .active {
                     Task { try? await API.current.wake() }
                     Task { await GlassesLink.shared.uploadQueuedFrames() }
+                    Task { await RecordingQueue.shared.sendWaiting() }
                 }
             }
             .alert("Connect to this server?", isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } }),

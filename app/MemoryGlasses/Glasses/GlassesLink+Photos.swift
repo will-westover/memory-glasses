@@ -35,7 +35,7 @@ extension GlassesLink {
             return
         }
 
-        let beganRecording = recording == nil
+        let previous = recording
 
         if frame.recording != recording {
             recording = frame.recording
@@ -45,8 +45,9 @@ extension GlassesLink {
         let received = ReceivedFrame(recording: frame.recording, number: frame.number, jpeg: frame.data)
 
         Task { @MainActor in
-            if beganRecording, self.recording != nil {
-                LocationTrail.shared.start()
+            if previous != received.recording {
+                if let previous { LocationTrail.shared.stop(for: previous) }
+                LocationTrail.shared.start(for: received.recording)
             }
 
             guard await self.uploader.enqueue(received) else { return }
@@ -98,22 +99,20 @@ extension GlassesLink {
         Task { @MainActor in
             await self.uploadQueuedFrames()
             await self.reportEndedRecordings()
-
-            if self.recording == nil {
-                LocationTrail.shared.stop()
-            }
+            LocationTrail.shared.stop(for: id)
         }
     }
 
     @MainActor
     func reportEndedRecordings() async {
         for id in recordingsToEnd where await uploader.waiting(for: id) == 0 {
-            let done: RecordingEnded? = try? await API.current.send("/glasses/recordings/\(id)/end", method: "POST",
-                                                                    body: [String: String]())
-
-            if let done, !done.ended.isEmpty {
+            do {
+                let _: RecordingEnded = try await API.current.send("/glasses/recordings/\(id)/end", method: "POST",
+                                                                   body: [String: String]())
                 recordingsToEnd.remove(id)
-            }
+            } catch let error as APIError where error.isRefusal {
+                recordingsToEnd.remove(id)
+            } catch {}
         }
     }
 }

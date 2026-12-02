@@ -14,8 +14,12 @@ private struct PresignedFrameUpload: Decodable {
 
 actor FrameUploader {
     private static let spaceToLeaveFree: Int64 = 500 << 20
+    private static let longestWait = 60.0
 
     private let folder: URL
+    private let parked: URL
+    private var failures = 0
+    private var retryAfter = Date.distantPast
     private var presignedUploads: [String: (url: URL, name: String)] = [:]
     private var fileSequence = 0
     private var flushing = false
@@ -23,10 +27,13 @@ actor FrameUploader {
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         folder = base.appendingPathComponent("glasses-queue", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        parked = folder.appendingPathComponent("parked", isDirectory: true)
+        try? FileManager.default.createDirectory(at: parked, withIntermediateDirectories: true)
     }
 
     func enqueue(_ frame: ReceivedFrame) -> Bool {
+        guard freeSpace() >= Self.spaceToLeaveFree else { return false }
+
         fileSequence += 1
         let name = String(format: "%.3f-%06d-%@-%u.jpg", Date().timeIntervalSince1970, fileSequence, frame.recording, frame.number)
 
@@ -34,12 +41,6 @@ actor FrameUploader {
             try frame.jpeg.write(to: folder.appendingPathComponent(name))
         } catch {
             return false
-        }
-
-        var waiting = queued()
-
-        while freeSpace() < Self.spaceToLeaveFree, waiting.count > 1 {
-            try? FileManager.default.removeItem(at: waiting.removeFirst())
         }
 
         return true
@@ -60,7 +61,7 @@ actor FrameUploader {
     }
 
     func flush() async -> FlushResult {
-        guard !flushing else { return FlushResult(sent: 0, waiting: queued().count, settings: nil, busy: true) }
+        guard !flushing, Date() >= retryAfter else { return FlushResult(sent: 0, waiting: queued().count, settings: nil, busy: true) }
 
         flushing = true
         defer { flushing = false }
@@ -75,12 +76,18 @@ actor FrameUploader {
             }
 
             do {
-                settings = try await upload(jpeg, recording: recording, taken: Self.taken(of: file))
+                if let fresh = try await upload(jpeg, recording: recording, taken: Self.taken(of: file)) {
+                    settings = fresh
+                }
+
                 sent += 1
-            } catch APIError.status(let code) where code == 413 || code == 422 {
-                try? FileManager.default.removeItem(at: file)
+                failures = 0
+            } catch let error as APIError where error.isRefusal {
+                try? FileManager.default.moveItem(at: file, to: parked.appendingPathComponent(file.lastPathComponent))
                 continue
             } catch {
+                failures += 1
+                retryAfter = Date().addingTimeInterval(min(Self.longestWait, pow(2, Double(failures))))
                 break
             }
 
@@ -106,7 +113,7 @@ actor FrameUploader {
         file.lastPathComponent.split(separator: "-").first.flatMap { Double($0) }
     }
 
-    private func upload(_ jpeg: Data, recording: String, taken: Double?) async throws -> GlassesSettings {
+    private func upload(_ jpeg: Data, recording: String, taken: Double?) async throws -> GlassesSettings? {
         let api = API.current
 
         if presignedUploads[recording] == nil {
@@ -126,7 +133,7 @@ actor FrameUploader {
             notify.setValue(taken.map { String($0) }, forHTTPHeaderField: "X-Taken")
             presignedUploads[recording] = nil
 
-            return try settings(from: await api.data(for: notify), for: recording)
+            return settings(from: try await api.data(for: notify), for: recording)
         }
 
         var direct = withRecordingHeader(try api.request("/glasses/frames", method: "POST"), recording)
@@ -134,7 +141,7 @@ actor FrameUploader {
         direct.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         direct.setValue(taken.map { String($0) }, forHTTPHeaderField: "X-Taken")
 
-        return try settings(from: await api.data(for: direct), for: recording)
+        return settings(from: try await api.data(for: direct), for: recording)
     }
 
     private func withRecordingHeader(_ request: URLRequest, _ recording: String) -> URLRequest {
@@ -162,9 +169,9 @@ actor FrameUploader {
         presignedUploads[recording] = (url, name)
     }
 
-    private func settings(from reply: Data, for recording: String) throws -> GlassesSettings {
+    private func settings(from reply: Data, for recording: String) -> GlassesSettings? {
         storePresignedUpload(from: reply, for: recording)
 
-        return try API.decoder.decode(GlassesSettings.self, from: reply)
+        return try? API.decoder.decode(GlassesSettings.self, from: reply)
     }
 }

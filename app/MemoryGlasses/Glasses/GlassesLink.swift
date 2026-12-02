@@ -39,6 +39,7 @@ final class GlassesLink: NSObject {
 
     static let savedPeripheralDefaultsKey = "glassesPeripheral"
     static let restoreIdentifier = "memory-glasses-link"
+    static let recordingsToEndKey = "glassesRecordingsToEnd"
 
     var state = GlassesLinkState.looking
     var recording: String?
@@ -64,7 +65,6 @@ final class GlassesLink: NSObject {
     var firmwareTransfer: (image: Data, bytesSent: Int, bytesConfirmed: Int, version: String, endSent: Bool)?
     var lastUpdateReplyAt = Date()
     var isAuthenticated = false
-    var recordingsToEnd: Set<String> = []
     var phoneNonce: Data?
     var versionAfterRestart: String?
     var partialFrame: (length: Int, number: UInt32, recording: String, data: Data)?
@@ -72,6 +72,11 @@ final class GlassesLink: NSObject {
     let uploader = FrameUploader()
     var isCheckingForUpdate = false
     var versionNotToRetry: String?
+
+    var recordingsToEnd: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.recordingsToEndKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Self.recordingsToEndKey) }
+    }
 
     override private init() {
         super.init()
@@ -105,6 +110,11 @@ final class GlassesLink: NSObject {
 
     func findGlasses() {
         guard let central, central.state == .poweredOn else { return }
+
+        if let peripheral, peripheral.state == .connected {
+            state = .connected
+            return
+        }
 
         if let saved = UserDefaults.standard.string(forKey: Self.savedPeripheralDefaultsKey), let id = UUID(uuidString: saved),
            let known = central.retrievePeripherals(withIdentifiers: [id]).first {

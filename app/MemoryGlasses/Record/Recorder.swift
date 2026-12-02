@@ -46,6 +46,9 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
     private var candidatePlace: Place?
     private var recognisedPlace: Place?
     private var lookingSince = Date()
+    private var waitingName: String?
+
+    var canRetry: Bool { waitingName != nil }
 
     override init() {
         super.init()
@@ -68,21 +71,27 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
 
     @MainActor
     private func startTracking() async {
-        candidatePlace = nil
-        recognisedPlace = nil
         placeMessage = "Looking for a known place…"
 
         let configuration = freshConfiguration()
+        let found = await nearestPlaceMap()
 
-        if let (known, map) = await nearestPlaceMap() {
-            candidatePlace = known
+        if let (_, map) = found {
             configuration.initialWorldMap = map
         } else {
             placeMessage = "New place"
         }
 
-        lookingSince = .now
-        session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        run(configuration, lookingFor: found?.0)
+    }
+
+    private func run(_ configuration: ARWorldTrackingConfiguration, lookingFor place: Place?) {
+        queue.async {
+            self.candidatePlace = place
+            self.recognisedPlace = nil
+            self.lookingSince = .now
+            self.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        }
     }
 
     private func freshConfiguration() -> ARWorldTrackingConfiguration {
@@ -149,7 +158,7 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
         stage = .recording
 
         Task { @MainActor in
-            LocationTrail.shared.start()
+            LocationTrail.shared.start(for: "phone")
         }
     }
 
@@ -158,7 +167,7 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
 
         Task { @MainActor in
             await LocationTrail.shared.send()
-            LocationTrail.shared.stop()
+            LocationTrail.shared.stop(for: "phone")
         }
 
         queue.async {
@@ -173,8 +182,8 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
             self.audioInput?.markAsFinished()
 
             let posesFile = self.writePoses()
-
             let meshFile = self.hasLidar ? self.writeMesh() : nil
+            let placeId = self.recognisedPlace?.id
 
             writer.finishWriting {
                 self.session.getCurrentWorldMap { map, _ in
@@ -185,9 +194,7 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
                     if let meshFile { extras.append(("mesh", meshFile)) }
                     if let mapFile { extras.append(("world_map", mapFile)) }
 
-                    DispatchQueue.main.async {
-                        Task { await self.upload(framesPerMinute: framesPerMinute, extras: extras) }
-                    }
+                    Task { await self.keep(framesPerMinute: framesPerMinute, placeId: placeId, extras: extras) }
                 }
             }
         }
@@ -381,22 +388,38 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
         }
     }
 
-    private func upload(framesPerMinute: Double, extras: [(field: String, url: URL)]) async {
+    @MainActor
+    private func keep(framesPerMinute: Double, placeId: Int?, extras: [(field: String, url: URL)]) async {
         guard let outputURL else { return }
+
+        do {
+            waitingName = try await RecordingQueue.shared.keep(video: outputURL, extras: extras, framesPerMinute: framesPerMinute,
+                                                               placeId: placeId)
+        } catch {
+            stage = .failed("Couldn't save the recording: \(error.localizedDescription)")
+            return
+        }
+
+        await upload()
+    }
+
+    @MainActor
+    func upload() async {
+        guard let waitingName else { return }
 
         stage = .uploading(0)
 
         do {
-            try await API.current.uploadMoment(video: outputURL, framesPerMinute: framesPerMinute, placeId: recognisedPlace?.id,
-                                               extras: extras) { progress in
-                DispatchQueue.main.async { self.stage = .uploading(progress) }
+            try await RecordingQueue.shared.send(waitingName) { progress in
+                Task { @MainActor in
+                    if case .uploading = self.stage { self.stage = .uploading(progress) }
+                }
             }
 
-            try? FileManager.default.removeItem(at: outputURL)
-            extras.forEach { try? FileManager.default.removeItem(at: $0.url) }
+            self.waitingName = nil
             stage = .uploaded
         } catch {
-            stage = .failed("Upload failed: \(error.localizedDescription). The recording is still on the phone.")
+            stage = .failed("Upload failed. It's saved on the phone and will try again later.")
         }
     }
 }
