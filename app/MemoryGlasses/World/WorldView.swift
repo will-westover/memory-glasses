@@ -38,7 +38,7 @@ struct WorldView: View {
                 Section {
                     map(world)
                         .frame(height: 300)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .clipShape(.rounded(Theme.largeRadius))
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .listRowSeparator(.hidden)
                 }

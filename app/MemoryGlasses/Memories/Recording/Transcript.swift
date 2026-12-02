@@ -77,8 +77,8 @@ struct SpokenLineRow: View {
             }
         }
         .padding(spoken ? 8 : 0)
-        .background(spoken ? Color.yellow.opacity(0.18) : .clear,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(spoken ? Theme.cited.opacity(0.18) : .clear,
+                    in: .rounded(Theme.smallRadius))
         .id("line-\(line.start)")
     }
 
@@ -94,7 +94,7 @@ struct SpokenLineRow: View {
         var result = AttributedString(line.text)
 
         if let range = SpokenWords.current(in: line, at: now), let found = Range(range, in: result) {
-            result[found].backgroundColor = Color.blue.opacity(0.22)
+            result[found].backgroundColor = Theme.highlight
         }
 
         return result

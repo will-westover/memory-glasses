@@ -34,7 +34,7 @@ struct Composer: View {
             .padding(7)
             .accessibilityLabel("Send")
         }
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .card(radius: 24)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.bar)

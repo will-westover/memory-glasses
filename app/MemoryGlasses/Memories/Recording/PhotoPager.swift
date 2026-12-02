@@ -16,7 +16,7 @@ struct PhotoPager: View {
             TabView(selection: $index) {
                 ForEach(frames.indices, id: \.self) { position in
                     FrameImage(path: frames[position].image)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .clipShape(.rounded(Theme.largeRadius))
                         .overlay(alignment: .bottomLeading) {
                             Text(clock(frames[position].offsetSeconds))
                                 .font(.caption2.weight(.semibold).monospacedDigit())
@@ -38,7 +38,7 @@ struct PhotoPager: View {
                                 .accessibilityLabel("Play from here")
                             }
                         }
-                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .contentShape(.contextMenuPreview, .rounded(Theme.largeRadius))
                         .contextMenu {
                             Button { inspecting = frames[position] } label: {
                                 Label("What's in this photo", systemImage: "list.bullet")
@@ -48,12 +48,12 @@ struct PhotoPager: View {
                                 Label("Ask about this", systemImage: "bubble.left.and.text.bubble.right")
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, Theme.gutter)
                         .tag(position)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .aspectRatio(4 / 3, contentMode: .fit)
+            .aspectRatio(Theme.photoRatio, contentMode: .fit)
 
             Filmstrip(frames: frames, index: $index, markers: markers, range: range, ticks: ticks,
                       inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })

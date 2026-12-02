@@ -8,7 +8,7 @@ struct PlaceholderRows: View {
         List(0..<count, id: \.self) { _ in
             HStack(spacing: 14) {
                 if image {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.mediumRadius, style: .continuous)
                         .fill(Color(.tertiarySystemFill))
                         .frame(width: 56, height: 56)
                 }

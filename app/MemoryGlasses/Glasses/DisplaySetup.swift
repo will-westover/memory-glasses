@@ -112,7 +112,7 @@ struct GlassesDisplayPreview: View {
         }
         .aspectRatio(2, contentMode: .fit)
         .padding(4)
-        .background(.black, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(.black, in: .rounded(Theme.smallRadius))
         .accessibilityLabel("What the glasses show: \(lines.joined(separator: ", "))")
     }
 }

@@ -78,7 +78,7 @@ struct QuoteCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .card()
         .onDisappear { player?.stop() }
     }
 
@@ -159,6 +159,6 @@ struct PlaceCard: View {
             }
         }
         .frame(height: 160)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(.rounded(Theme.largeRadius))
     }
 }

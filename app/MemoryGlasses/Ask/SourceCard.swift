@@ -26,8 +26,8 @@ struct FeaturedSourceCard: View {
                     .padding(10)
             }
             .frame(maxWidth: .infinity)
-            .aspectRatio(4 / 3, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .aspectRatio(Theme.photoRatio, contentMode: .fit)
+            .clipShape(.rounded(Theme.largeRadius))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(fact.text)
@@ -60,7 +60,7 @@ struct SourceChip: View {
                     .padding(6)
             }
             .frame(width: 128, height: 96)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(.rounded(Theme.mediumRadius))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(fact.text)

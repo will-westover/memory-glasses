@@ -38,7 +38,7 @@ struct ChatView: View {
                         .id(turn.id)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.gutter)
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
@@ -140,7 +140,7 @@ struct FrameContextCard: View {
         HStack(alignment: .top, spacing: 12) {
             FrameImage(path: context.image, small: true)
                 .frame(width: 96, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(.rounded(Theme.mediumRadius))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(context.at.formatted(.dateTime.weekday(.wide).hour().minute()))
@@ -154,7 +154,7 @@ struct FrameContextCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .card()
     }
 }
 
@@ -168,7 +168,7 @@ struct TurnView: View {
             Text(turn.question)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .card()
                 .padding(.leading, 56)
                 .frame(maxWidth: .infinity, alignment: .trailing)
 

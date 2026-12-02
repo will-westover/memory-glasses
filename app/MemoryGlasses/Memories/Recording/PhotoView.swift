@@ -69,7 +69,7 @@ struct PhotoView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.gutter)
         }
     }
 
@@ -103,8 +103,8 @@ struct PhotoView: View {
                     }
                     .padding(.vertical, 6)
                     .padding(.horizontal, 10)
-                    .background(isCited(line) ? Color.yellow.opacity(0.25) : .clear,
-                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(isCited(line) ? Theme.cited.opacity(0.25) : .clear,
+                                in: .rounded(Theme.smallRadius))
                 }
             }
         }

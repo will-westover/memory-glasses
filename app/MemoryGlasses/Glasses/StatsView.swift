@@ -50,7 +50,7 @@ struct StatsView: View {
 
                         steps(stats.costs)
                     }
-                    .padding(20)
+                    .padding(Theme.gutter)
                 }
                 .refreshable { await load() }
             } else if let problem {
@@ -132,7 +132,7 @@ struct CountTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .card()
     }
 }
 

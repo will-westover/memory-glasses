@@ -9,7 +9,7 @@ struct UploadRow: View {
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.mediumRadius, style: .continuous)
                     .fill(Color(.tertiarySystemFill))
 
                 if upload.status == "failed" {

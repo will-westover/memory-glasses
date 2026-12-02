@@ -15,7 +15,7 @@ struct ActivitySummary: View {
         var text = AttributedString(activity.summary)
 
         if let highlight = activity.highlight, !highlight.isEmpty, let range = text.range(of: highlight) {
-            text[range].backgroundColor = Color.blue.opacity(0.22)
+            text[range].backgroundColor = Theme.highlight
         }
 
         return text

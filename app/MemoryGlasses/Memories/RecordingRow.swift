@@ -7,7 +7,7 @@ struct RecordingRow: View {
         HStack(spacing: 14) {
             FrameImage(path: recording.cover, small: true)
                 .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(.rounded(Theme.mediumRadius))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

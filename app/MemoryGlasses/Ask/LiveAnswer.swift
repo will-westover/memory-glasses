@@ -44,7 +44,7 @@ struct StepLine: View {
                         ForEach(step.images, id: \.self) { image in
                             FrameImage(path: image, small: true)
                                 .frame(width: 44, height: 44)
-                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .clipShape(.rounded(Theme.smallRadius))
                         }
                     }
                     .padding(.leading, 26)

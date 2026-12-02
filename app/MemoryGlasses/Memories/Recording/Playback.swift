@@ -85,10 +85,10 @@ struct RecordingPlayer: View {
                 Color.black.overlay { ProgressView().tint(.white) }
             }
         }
-        .aspectRatio(4 / 3, contentMode: .fit)
+        .aspectRatio(Theme.photoRatio, contentMode: .fit)
         .background(.black)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 20)
+        .clipShape(.rounded(Theme.largeRadius))
+        .padding(.horizontal, Theme.gutter)
     }
 }
 

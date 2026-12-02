@@ -16,7 +16,7 @@ struct RecordView: View {
                 Spacer()
                 bottomBar
             }
-            .padding(20)
+            .padding(Theme.gutter)
         }
         .background(.black)
         .onAppear { recorder.startCamera() }
@@ -147,6 +147,6 @@ struct RecordView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.ultraThinMaterial, in: .rounded(Theme.largeRadius))
     }
 }

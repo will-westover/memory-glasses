@@ -9,7 +9,7 @@ struct AddPhotosSheet: View {
         NavigationStack {
             ScrollView {
                 AddPhotosControl(recordingId: recordingId, currentRate: currentRate, onReprocessed: onReprocessed)
-                    .padding(20)
+                    .padding(Theme.gutter)
             }
             .navigationTitle("Process photos")
             .navigationBarTitleDisplayMode(.inline)

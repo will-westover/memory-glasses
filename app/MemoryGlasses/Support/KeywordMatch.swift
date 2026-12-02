@@ -42,7 +42,7 @@ enum KeywordMatch {
                let low = AttributedString.Index(wordStart, within: result),
                let high = AttributedString.Index(wordEnd, within: result) {
                 result[low..<high].inlinePresentationIntent = .stronglyEmphasized
-                result[low..<high].backgroundColor = Color.yellow.opacity(0.35)
+                result[low..<high].backgroundColor = Theme.cited.opacity(0.35)
             }
 
             start = wordEnd

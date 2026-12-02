@@ -14,7 +14,7 @@ struct PersonPhotoStrip: View {
                     } label: {
                         FrameImage(path: photo.image, small: true)
                             .frame(width: 128, height: 96)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .clipShape(.rounded(Theme.mediumRadius))
                             .overlay(alignment: .bottomLeading) {
                                 Text(whenLast(photo.at))
                                     .font(.caption2.weight(.semibold))

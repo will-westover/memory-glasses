@@ -16,16 +16,16 @@ struct Filmstrip: View {
                     ForEach(frames.indices, id: \.self) { position in
                         FrameImage(path: frames[position].image, small: true)
                             .frame(width: 56, height: 42)
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .clipShape(.rounded(Theme.smallRadius))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .stroke(inRange(position) ? Color.yellow : Color.primary,
+                                RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
+                                    .stroke(inRange(position) ? Theme.cited : Color.primary,
                                             lineWidth: position == index ? 2.5 : inRange(position) ? 2 : 0)
                             }
                             .overlay(alignment: .topLeading) {
                                 if markers[position] != nil {
                                     Circle()
-                                        .fill(Color.yellow)
+                                        .fill(Theme.cited)
                                         .frame(width: 9, height: 9)
                                         .offset(x: -2, y: -2)
                                 }
@@ -52,7 +52,7 @@ struct Filmstrip: View {
                             .id(position)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.gutter)
                 .padding(.vertical, 5)
             }
             .frame(height: 52)

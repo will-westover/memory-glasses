@@ -76,7 +76,7 @@ struct RecordingView: View {
         return VStack(alignment: .leading, spacing: 28) {
             RecordingHeader(startedAt: route.startedAt, title: detail.title, place: detail.place?.name,
                          length: length(detail, activities))
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.gutter)
 
             VStack(alignment: .leading, spacing: 14) {
                 if detail.hasVideo {
@@ -94,7 +94,7 @@ struct RecordingView: View {
 
                 if let focused, focused.isSpeech {
                     QuoteCard(fact: focused)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, Theme.gutter)
                 }
 
                 Group {
@@ -105,7 +105,7 @@ struct RecordingView: View {
                             .lineSpacing(3)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.gutter)
                 .animation(.easeInOut(duration: 0.35), value: activityAt(currentOffset(detail), in: activities)?.id)
             }
 
@@ -113,7 +113,7 @@ struct RecordingView: View {
                 TranscriptSection(lines: detail.transcript.sentences, playing: playback.playing,
                                   toggle: detail.hasVideo ? { togglePlaying(detail.transcript.sentences) } : nil,
                                   lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, Theme.gutter)
             }
         }
     }

@@ -78,7 +78,7 @@ struct HitRow: View {
         HStack(alignment: .top, spacing: 12) {
             FrameImage(path: fact.image, small: true)
                 .frame(width: 64, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(.rounded(Theme.smallRadius))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(fact.at.formatted(date: .omitted, time: .shortened))
@@ -108,7 +108,7 @@ struct MarkerStrip: View {
 
                 ForEach(marks, id: \.number) { mark in
                     Circle()
-                        .fill(Color.yellow)
+                        .fill(Theme.cited)
                         .frame(width: 9, height: 9)
                         .offset(x: position(mark.offset, width: space.size.width))
                 }
