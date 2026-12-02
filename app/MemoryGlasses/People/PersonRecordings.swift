@@ -11,8 +11,8 @@ struct PersonRecordings: View {
                 .font(.headline)
                 .padding(.bottom, 6)
 
-            ForEach(recordings) { recording in
-                Button { router.open(recording.fact) } label: {
+            ForEach(Array(recordings.enumerated()), id: \.element.id) { index, recording in
+                Button { router.openSearch(recordings.map(\.fact), at: index, query: "") } label: {
                     HStack {
                         Text(recording.title ?? "Recording")
                             .lineLimit(1)

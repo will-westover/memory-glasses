@@ -9,37 +9,50 @@ final class MomentPlayback {
     var duration = 0.0
     var playing = false
 
-    @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private var observer: TimeObserver?
+    @ObservationIgnored private var loading = false
 
     func load(_ momentId: String, at start: Double) async {
-        guard player == nil else { return }
+        guard player == nil, !loading else { return }
 
-        let api = API.current
-        let link: VideoLink? = try? await api.get("/moments/\(momentId)/video/link")
-        let asset: AVURLAsset
+        loading = true
+        defer { loading = false }
 
-        if let direct = link?.url, let url = URL(string: direct) {
-            asset = AVURLAsset(url: url)
-        } else {
-            guard let url = URL(string: api.address.trimmingCharacters(in: .whitespaces) + "/moments/\(momentId)/video")
-            else { return }
+        guard let asset = await Self.asset(for: momentId) else { return }
 
-            let headers = api.token.isEmpty ? [:] : ["Authorization": "Bearer \(api.token)"]
-            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-        }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
 
         let loaded = AVPlayer(playerItem: AVPlayerItem(asset: asset))
 
         if let length = try? await asset.load(.duration), length.isNumeric { duration = length.seconds }
 
-        observer = loaded.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self, weak loaded] time in
-            MainActor.assumeIsolated {
-                self?.seconds = time.seconds
-                self?.playing = (loaded?.rate ?? 0) != 0
-            }
+        observer = TimeObserver(loaded) { [weak self, weak loaded] time in
+            self?.seconds = time.seconds
+            self?.playing = (loaded?.rate ?? 0) != 0
         }
         player = loaded
         seek(start)
+    }
+
+    private static func asset(for momentId: String) async -> AVURLAsset? {
+        let api = API.current
+
+        if let link: VideoLink = try? await api.get("/moments/\(momentId)/video/link"), let direct = link.url, let url = URL(string: direct) {
+            return AVURLAsset(url: url)
+        }
+
+        guard let request = try? api.request("/moments/\(momentId)/video"),
+              let (_, response) = try? await URLSession.shared.bytes(for: request, delegate: StayPut()),
+              let reply = response as? HTTPURLResponse else { return nil }
+
+        if (300..<400).contains(reply.statusCode), let location = reply.value(forHTTPHeaderField: "Location"),
+           let url = URL(string: location, relativeTo: request.url) {
+            return AVURLAsset(url: url.absoluteURL)
+        }
+
+        guard reply.statusCode == 200, let url = request.url else { return nil }
+
+        return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": request.allHTTPHeaderFields ?? [:]])
     }
 
     func seek(_ to: Double, play: Bool = false) {
@@ -55,6 +68,7 @@ final class MomentPlayback {
     }
 
     func play() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
         player?.play()
         playing = true
     }
@@ -80,4 +94,27 @@ struct MomentPlayer: View {
 
 struct VideoLink: Decodable {
     let url: String?
+}
+
+final class TimeObserver {
+    private let player: AVPlayer
+    private let token: Any
+
+    init(_ player: AVPlayer, update: @escaping @MainActor (CMTime) -> Void) {
+        self.player = player
+        token = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { time in
+            MainActor.assumeIsolated { update(time) }
+        }
+    }
+
+    deinit {
+        player.removeTimeObserver(token)
+    }
+}
+
+final class StayPut: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
+    }
 }

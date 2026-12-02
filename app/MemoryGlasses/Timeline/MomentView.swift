@@ -9,6 +9,7 @@ struct MomentView: View {
     @State private var problem: String?
     @State private var addingPhotos = false
     @State private var index = 0
+    @State private var indexFromPlayback: Int?
     @State private var playback = MomentPlayback()
     @State private var asking: FrameContext?
     @State private var inspecting: Frame?
@@ -155,10 +156,18 @@ struct MomentView: View {
     private func follow(_ seconds: Double) {
         guard let detail, let position = nearest(seconds, in: detail.frames), position != index else { return }
 
+        indexFromPlayback = position
         index = position
     }
 
     private func seekToPhoto() {
+        guard index != indexFromPlayback else {
+            indexFromPlayback = nil
+            return
+        }
+
+        indexFromPlayback = nil
+
         guard let detail, detail.hasVideo, index < detail.frames.count else { return }
 
         let offset = detail.frames[index].offsetSeconds
@@ -187,11 +196,11 @@ struct MomentView: View {
     }
 
     private var focusRange: ClosedRange<Double>? {
-        guard let focused, focused.kind == "summary" || focused.isSpeech else { return nil }
+        guard let focused else { return nil }
 
-        let end = focused.endSeconds ?? focused.offsetSeconds + (focused.kind == "summary" ? 60 : 8)
+        let end = focused.endSeconds ?? (focused.isSpeech ? focused.offsetSeconds + 8 : focused.offsetSeconds)
 
-        return focused.offsetSeconds...max(end, focused.offsetSeconds)
+        return end > focused.offsetSeconds ? focused.offsetSeconds...end : nil
     }
 
     private func isFocusedLine(_ line: SpokenLine) -> Bool {

@@ -9,9 +9,7 @@ struct PeopleChips: View {
                 HStack(spacing: 8) {
                     ForEach(people, id: \.self) { person in
                         NavigationLink {
-                            PersonView(person: Person(id: person.id, name: person.name, faces: 0,
-                                                      firstSeen: .distantPast, lastSeen: .distantPast, face: person.face),
-                                       others: [])
+                            PersonLoader(id: person.id)
                         } label: {
                             HStack(spacing: 8) {
                                 FaceImage(path: person.face, size: 28)
@@ -30,6 +28,35 @@ struct PeopleChips: View {
                 }
             }
             .scrollClipDisabled()
+        }
+    }
+}
+
+struct PersonLoader: View {
+    let id: Int
+
+    @State private var person: Person?
+    @State private var problem: String?
+
+    var body: some View {
+        Group {
+            if let person {
+                PersonView(person: person, others: [])
+            } else if let problem {
+                ServerProblem(message: problem, retry: load)
+            } else {
+                ProgressView()
+            }
+        }
+        .task { if person == nil { await load() } }
+    }
+
+    private func load() async {
+        do {
+            person = try await API.current.get("/people/\(id)")
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
         }
     }
 }

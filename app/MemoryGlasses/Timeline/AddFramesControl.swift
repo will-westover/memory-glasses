@@ -22,7 +22,8 @@ struct AddFramesControl: View {
     @State private var progressMessage: String?
     @State private var problem: String?
 
-    private var canAdd: Bool { currentRate < GlassesSettings.maxFramesPerMinute }
+    private var lowest: Double { currentRate.rounded(.down) + 1 }
+    private var canAdd: Bool { lowest <= GlassesSettings.maxFramesPerMinute }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -44,8 +45,10 @@ struct AddFramesControl: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
-                Slider(value: $rate, in: (currentRate + 1)...GlassesSettings.maxFramesPerMinute, step: 1) { editing in
-                    if !editing { Task { await loadEstimate() } }
+                if lowest < GlassesSettings.maxFramesPerMinute {
+                    Slider(value: $rate, in: lowest...GlassesSettings.maxFramesPerMinute, step: 1) { editing in
+                        if !editing { Task { await loadEstimate() } }
+                    }
                 }
 
                 if loadingEstimate {
@@ -66,7 +69,12 @@ struct AddFramesControl: View {
                     .foregroundStyle(.red)
             }
         }
-        .task { if canAdd { rate = min(GlassesSettings.maxFramesPerMinute, currentRate * 2); await loadEstimate() } }
+        .task {
+            guard canAdd else { return }
+
+            rate = min(GlassesSettings.maxFramesPerMinute, max(lowest, currentRate * 2))
+            await loadEstimate()
+        }
     }
 
     private func summary(_ estimate: ReprocessEstimate) -> String {

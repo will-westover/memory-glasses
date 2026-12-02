@@ -78,10 +78,10 @@ struct TimelineView: View {
                         .accessibilityLabel("Record")
                 }
             }
-            .fullScreenCover(isPresented: $recording, onDismiss: { Task { await load() } }) { RecordView() }
+            .fullScreenCover(isPresented: $recording, onDismiss: { Task { await refreshTop() } }) { RecordView() }
             .navigationDestination(for: MomentRoute.self) { MomentView(link: $0) }
-            .task { await load() }
-            .task(id: active.map(\.id)) { await watchUploads() }
+            .task { loaded ? await refreshTop() : await load() }
+            .task(id: active.map { "\($0.id) \($0.status)" }) { await watchUploads() }
             .task(id: query) { await search() }
         }
     }
@@ -99,8 +99,7 @@ struct TimelineView: View {
         guard !Task.isCancelled else { return }
 
         searching = true
-        let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
-        let found: SearchHits? = try? await API.current.get("/search?q=\(encoded)&limit=40")
+        let found: SearchHits? = try? await API.current.get(withQuery("/search", [("q", text), ("limit", "40")]))
 
         if !Task.isCancelled {
             results = found?.results ?? []
@@ -109,43 +108,72 @@ struct TimelineView: View {
     }
 
     private var active: [UploadStatus] {
-        uploads.filter { $0.status != "ready" && $0.receivedAt > .now.addingTimeInterval(-24 * 3600) }
+        uploads.filter { upload in
+            let stalled = upload.status == "uploading" && upload.receivedAt < .now.addingTimeInterval(-3600)
+
+            return upload.status != "ready" && !stalled && upload.receivedAt > .now.addingTimeInterval(-24 * 3600)
+        }
     }
 
     private func retry(_ upload: UploadStatus) async {
         let _: UploadID? = try? await API.current.send("/uploads/\(upload.id)/retry", method: "POST", body: [String: String]())
 
-        await load()
-        await watchUploads()
+        if let fresh: [UploadStatus] = try? await API.current.get("/uploads") {
+            uploads = fresh
+        }
     }
 
     private func watchUploads() async {
-        while !Task.isCancelled && active.contains(where: { $0.status == "processing" }) {
+        while !Task.isCancelled && active.contains(where: { $0.status != "failed" }) {
             try? await Task.sleep(for: .seconds(4))
-            await load()
+
+            guard !Task.isCancelled, let fresh: [UploadStatus] = try? await API.current.get("/uploads") else { continue }
+
+            let finished = fresh.contains { upload in
+                upload.status == "ready" && uploads.contains { $0.id == upload.id && $0.status != "ready" }
+            }
+
+            if finished, let first = try? await page(before: nil) {
+                merge(first)
+            }
+
+            uploads = fresh
         }
     }
 
     private func page(before: Date?) async throws -> [MomentSummary] {
-        let after = before.map { "?before=\(ISO8601DateFormatter().string(from: $0))" } ?? ""
-
-        return try await API.current.get("/moments\(after)")
+        try await API.current.get(withQuery("/moments", before.map { [("before", ISO8601DateFormatter().string(from: $0))] } ?? []))
     }
 
     private func load() async {
         do {
-            async let fetchedMoments = page(before: nil)
             async let fetchedUploads: [UploadStatus]? = try? API.current.get("/uploads")
-            let first = try await fetchedMoments
+            let first = try await page(before: nil)
             moments = first
             more = !first.isEmpty
-            uploads = await fetchedUploads ?? []
+            uploads = await fetchedUploads ?? uploads
             problem = nil
         } catch {
-            problem = error.localizedDescription
+            if moments.isEmpty { problem = error.localizedDescription }
         }
 
         loaded = true
+    }
+
+    private func refreshTop() async {
+        async let fetchedUploads: [UploadStatus]? = try? API.current.get("/uploads")
+
+        if let first = try? await page(before: nil) {
+            merge(first)
+        }
+
+        uploads = await fetchedUploads ?? uploads
+    }
+
+    private func merge(_ first: [MomentSummary]) {
+        let older = moments.filter { kept in !first.contains { $0.id == kept.id } }
+
+        moments = (first + older).sorted { $0.startedAt > $1.startedAt }
     }
 
     private func loadMore() async {
