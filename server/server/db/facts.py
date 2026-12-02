@@ -250,6 +250,24 @@ def recording_overview(conn: psycopg.Connection, recording_id: str) -> tuple:
     )
 
 
+def scene_titles(conn: psycopg.Connection, recording_id: str) -> dict[int, str]:
+    """Return the title of each of a recording's scene facts, by fact id."""
+    rows = conn.execute(
+        "select id, title from fact where recording_id = %s and kind = 'scene' and title is not null", (recording_id,)
+    )
+
+    return dict(rows.fetchall())
+
+
+def scene_facts(conn: psycopg.Connection, recording_id: str) -> list[dict]:
+    """Return a recording's scene facts, in order."""
+    return fact_rows(
+        conn.execute(
+            f"{FACT_SELECT} where fact.recording_id = %s and fact.kind = 'scene' order by fact.at", (recording_id,)
+        )
+    )
+
+
 def frame_fact(conn: psycopg.Connection, frame_id: int) -> dict | None:
     """Return the fact that describes a frame as a whole."""
     found = fact_rows(
