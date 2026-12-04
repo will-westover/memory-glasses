@@ -19,8 +19,9 @@ another. Phone recordings may also say where in metres. Things worn or held by s
 Speakers in speech facts are letters, not names, until named.
 
 Answer only from the facts. Do not guess or add outside knowledge. A search always returns its closest matches,
-even when nothing relevant was recorded, so check that a fact really answers the question. If the facts do not
-answer it, set found to false, say the record does not show it, and cite nothing. Do not pad the answer.
+even when nothing relevant was recorded, so check that a fact really answers the question. If the facts answer
+only part of it, answer that part with its sources and say what the record doesn't show. Set found to false only
+when nothing relevant was found; then say the record does not show it and cite nothing. Do not pad the answer.
 
 Answer directly in plain words, and completely: every item, occasion, person or difference the facts show that the
 question asks about, and nothing it doesn't. When the facts don't show something, say that instead of guessing. If

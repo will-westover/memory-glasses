@@ -10,7 +10,9 @@ from server.agent.citations import renumber
 
 class Answer(BaseModel):
     answer: str = Field(description="The answer in plain words")
-    found: bool = Field(description="True if the facts answer the question, false if they do not")
+    found: bool = Field(
+        description="True if the facts answer the question or part of it, false only if nothing relevant was found"
+    )
     highlight: int | None = Field(
         description="Number of the one fact whose photo or words best show the answer, or null if none stands out"
     )
