@@ -3,6 +3,7 @@ and in later recordings), overview, activities and conversations, the day, and l
 
 uv run python -m server.ingest.after_captions <recording id>...
 uv run python -m server.ingest.after_captions <recording id> --scenes
+uv run python -m server.ingest.after_captions <recording id> --narratives
 """
 
 import argparse
@@ -17,7 +18,7 @@ from server.ingest.facts import KINDS, project_facts
 from server.ingest.link.things import link_things
 from server.ingest.overview import write_overview
 from server.ingest.spots import find_spots
-from server.ingest.world import build_scenes_and_things, print_scenes
+from server.ingest.world import build_scenes_and_things, narrate_again, print_scenes
 
 
 def update_later_recordings(conn, recording_id: str) -> None:
@@ -49,16 +50,38 @@ def build_after_captions(conn, recording_id: str) -> dict[str, int]:
     return project_facts(conn, recording_id, frame_vectors)
 
 
+def rewrite_narratives(conn, recording_id: str) -> int:
+    """Write again the scenes with speech and every summary above them, keeping things and links; return scenes rewritten."""
+    passages, rewritten = narrate_again(conn, recording_id)
+    write_overview(conn, recording_id)
+    day = write_activities(conn, recording_id, passages)
+
+    if day:
+        write_day(conn, day)
+
+    project_facts(conn, recording_id)
+    conn.commit()
+
+    return rewritten
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build everything after captions for recordings, ending with facts.")
     parser.add_argument("recording_ids", nargs="+")
     parser.add_argument("--scenes", action="store_true", help="only print the scenes each recording would get")
+    parser.add_argument(
+        "--narratives", action="store_true", help="only write again the scenes with speech and the summaries above them"
+    )
     args = parser.parse_args()
 
     with db.connect() as conn:
         for recording_id in args.recording_ids:
             if args.scenes:
                 print_scenes(conn, recording_id)
+                continue
+
+            if args.narratives:
+                print(recording_id, rewrite_narratives(conn, recording_id), "scenes rewritten")
                 continue
 
             counts = build_after_captions(conn, recording_id)

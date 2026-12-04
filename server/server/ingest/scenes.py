@@ -25,13 +25,14 @@ SCENE_PHOTOS = 6
 
 NARRATIVE_INSTRUCTIONS = """\
 You are given one scene from someone's camera glasses: numbered photos with descriptions, people recognised, some of
-the photos themselves, and numbered transcript passages (speakers are letters). "Me" is the wearer.
+the photos themselves, and numbered transcript passages. "Me" is the wearer. Speakers shown as a letter are not
+named: never write the letter; call them what the scene shows them to be, or someone, and use names when given.
 
 Using only what is given, write:
 - title: a few words so someone scanning a list can tell scenes apart
 - happened: a short account of what took place, combining what was seen and said
-- said: for each passage, its number and one or two plain sentences on what was said and by which speaker; leave out
-  filler; keep names, numbers and other specifics"""
+- said: for each passage, its number and one or two plain sentences on what was said and by whom; leave out filler;
+  keep names, numbers and other specifics"""
 
 THINGS_INSTRUCTIONS = """\
 You are given one scene from someone's camera glasses: numbered photos with the things listed in each, some of the

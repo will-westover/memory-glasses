@@ -15,6 +15,7 @@ from server.ingest.scenes import (
     group_passages,
     group_scenes,
     listed_objects,
+    narrate_scene,
     relevant,
     remember,
     summarise_scene,
@@ -68,7 +69,14 @@ def save_scene(conn, recording_id: str, frames: list[dict], passages: list[list[
         told.happened if told else None,
     )
 
-    for passage, text in said_by_passage(passages, told.said if told else []):
+    save_said(conn, recording_id, scene_id, passages, told.said if told else [])
+
+    return scene_id
+
+
+def save_said(conn, recording_id: str, scene_id: int, passages: list[list[dict]], said: list[Said]) -> None:
+    """Store what was said in each passage of a scene."""
+    for passage, text in said_by_passage(passages, said):
         start = passage[0]["at"]
         db.save_passage(
             conn,
@@ -78,8 +86,6 @@ def save_scene(conn, recording_id: str, frames: list[dict], passages: list[list[
             start + timedelta(seconds=passage[-1]["end"] - passage[0]["start"]),
             text,
         )
-
-    return scene_id
 
 
 def save_world(conn, recording_id: str, groups: list, described: list, known: list[dict], vectors: list[str]) -> None:
@@ -133,6 +139,32 @@ def build_scenes_and_things(conn, recording_id: str) -> tuple[list[list[dict]], 
         save_world(conn, recording_id, groups, described, known, thing_vectors)
 
     return passages, frame_vectors
+
+
+def narrate_again(conn, recording_id: str) -> tuple[list[list[dict]], int]:
+    """Write again each scene with speech, keeping its things; return the passages and how many were rewritten."""
+    frames, _, ordered, passages = scene_inputs(conn, recording_id)
+    groups = group_scenes(frames, [vector(text) for text in ordered], passages)
+    stored = {scene["start"]: scene["id"] for scene in db.recording_scenes(conn, recording_id)}
+    rewritten = 0
+
+    for scene_frames, heard in groups:
+        at = scene_span(scene_frames, heard)[0]
+
+        if not heard or at not in stored:
+            continue
+
+        told, usage = narrate_scene(scene_frames, heard)
+        llm.log_cost(conn, "scene-narrative", SUMMARY_MODEL, usage)
+
+        if told is None:
+            continue
+
+        db.renarrate_scene(conn, stored[at], told.title, told.happened)
+        save_said(conn, recording_id, stored[at], heard, told.said)
+        rewritten += 1
+
+    return passages, rewritten
 
 
 def print_scenes(conn, recording_id: str) -> None:

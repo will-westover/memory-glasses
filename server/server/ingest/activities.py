@@ -21,7 +21,8 @@ You are given what was said in one recording from someone's camera glasses, as n
 the wearer.
 
 Group the passages into conversations: which passages belong to one exchange, what it was about, and who spoke. Use
-only what is given. If nothing was said, return no conversations."""
+only what is given. Speakers shown as a letter are not named: never write the letter; call them what the passages
+show them to be, or someone, and use names when given. If nothing was said, return no conversations."""
 
 DAY_INSTRUCTIONS = """\
 You are given everything someone's camera glasses recorded on one day, as activities in order with their times.

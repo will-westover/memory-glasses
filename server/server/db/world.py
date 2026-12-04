@@ -44,6 +44,12 @@ def save_passage(conn: psycopg.Connection, recording_id: str, scene_id: int, sta
     )
 
 
+def renarrate_scene(conn: psycopg.Connection, scene_id: int, title: str, summary: str) -> None:
+    """Replace a scene's title and summary and drop its passages, so what was said can be stored again."""
+    conn.execute("update event set title = %s, summary = %s where id = %s", (title, summary, scene_id))
+    conn.execute("delete from event where parent_id = %s and level = 'passage'", (scene_id,))
+
+
 def new_thing(conn: psycopg.Connection, name: str, details: str | None, frame_id: int, box: list | None) -> int:
     """Store a newly seen thing, with the photo and box that show it best, and return its id."""
     return conn.execute(
