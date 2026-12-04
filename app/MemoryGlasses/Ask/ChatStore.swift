@@ -4,11 +4,9 @@ import Observation
 @MainActor
 @Observable
 final class ChatStore {
-    private(set) var summaries: [ChatSummary] = []
+    private(set) var summaries: Loadable<[ChatSummary]> = .loading
     private(set) var turns: [UUID: [Turn]] = [:]
     private(set) var frameContexts: [UUID: FrameContext] = [:]
-    private(set) var problem: String?
-    private(set) var loaded = false
     private var more = false
     private var loadingMore = false
     private var query = ""
@@ -20,56 +18,40 @@ final class ChatStore {
     func search(_ text: String) async {
         query = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        do {
-            summaries = try await API.current.chats(matching: query)
-            more = !summaries.isEmpty
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-
-        loaded = true
+        summaries = await summaries.reload { try await API.current.chats(matching: query) }
+        more = summaries.value?.isEmpty == false
     }
 
     func loadMore() async {
-        guard more, !loadingMore, let oldest = summaries.last?.updatedAt else { return }
+        guard more, !loadingMore, let oldest = summaries.value?.last?.updatedAt else { return }
 
         loadingMore = true
         defer { loadingMore = false }
 
         guard let next = try? await API.current.chats(matching: query, before: oldest.addingTimeInterval(1)) else { return }
 
-        let fresh = next.filter { found in !summaries.contains { $0.id == found.id } }
-        summaries += fresh
+        let known = Set((summaries.value ?? []).map(\.id))
+        let fresh = next.filter { !known.contains($0.id) }
+        summaries.update { $0 += fresh }
         more = !fresh.isEmpty
     }
 
-    func load(_ id: UUID) async {
-        do {
-            let detail = try await API.current.chat(id)
-            let local = (turns[id] ?? []).filter { turn in !detail.turns.contains { $0.id == turn.id } }
-            turns[id] = detail.turns + local
-        } catch {
-            problem = error.localizedDescription
-        }
+    func load(_ id: UUID) async throws {
+        let detail = try await API.current.chat(id)
+        let local = (turns[id] ?? []).filter { turn in !detail.turns.contains { $0.id == turn.id } }
+        turns[id] = detail.turns + local
     }
 
-    func start(about frame: FrameContext? = nil) async -> UUID? {
-        do {
-            let detail = try await API.current.startChat()
-            turns[detail.id] = []
-            frameContexts[detail.id] = frame
+    func start(about frame: FrameContext? = nil) async throws -> UUID {
+        let detail = try await API.current.startChat()
+        turns[detail.id] = []
+        frameContexts[detail.id] = frame
 
-            return detail.id
-        } catch {
-            problem = error.localizedDescription
-
-            return nil
-        }
+        return detail.id
     }
 
     func title(of id: UUID) -> String? {
-        summaries.first { $0.id == id }?.title ?? turns[id]?.first?.question
+        summaries.value?.first { $0.id == id }?.title ?? turns[id]?.first?.question
     }
 
     func ask(_ question: String, in id: UUID) async {
@@ -153,7 +135,7 @@ final class ChatStore {
             ("Older", { _ in true }),
         ]
 
-        var remaining = summaries
+        var remaining = summaries.value ?? []
         var groups: [ChatGroup] = []
 
         for (title, belongs) in buckets {

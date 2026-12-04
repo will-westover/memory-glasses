@@ -1,8 +1,7 @@
 import SwiftUI
 
 struct StatsView: View {
-    @State private var stats: Stats?
-    @State private var problem: String?
+    @State private var stats: Loadable<Stats> = .loading
 
     private let stepNames = [
         "caption": "Describing photos",
@@ -37,8 +36,7 @@ struct StatsView: View {
     ]
 
     var body: some View {
-        Group {
-            if let stats {
+        LoadView(stats, retry: load) { stats in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 32) {
                         spend(stats)
@@ -53,11 +51,6 @@ struct StatsView: View {
                     .padding(Theme.gutter)
                 }
                 .refreshable { await load() }
-            } else if let problem {
-                ServerProblem(message: problem, retry: load)
-            } else {
-                ProgressView()
-            }
         }
         .navigationTitle("Stats")
         .task { await load() }
@@ -107,12 +100,7 @@ struct StatsView: View {
     }
 
     private func load() async {
-        do {
-            stats = try await API.current.stats()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+        stats = await stats.reload { try await API.current.stats() }
     }
 }
 

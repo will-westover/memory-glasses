@@ -32,39 +32,40 @@ struct AskView: View {
         }
     }
 
-    @ViewBuilder
     private func chatList(_ groups: [ChatGroup]) -> some View {
-        if !store.loaded {
-            PlaceholderRows(count: 8, image: false)
-        } else if groups.isEmpty {
-            emptyList
-        } else {
-            List {
-                ForEach(groups) { group in
-                    Section {
-                        GroupHeader(group.title)
+        LoadView(store.summaries, retry: store.refresh, placeholder: { PlaceholderRows(count: 8, image: false) }) { _ in
+            if groups.isEmpty {
+                emptyList
+            } else {
+                list(groups)
+            }
+        }
+    }
 
-                        ForEach(group.chats) { chat in
-                            NavigationLink(value: chat.id) { ChatRow(chat: chat) }
-                                .task { if chat.id == groups.last?.chats.last?.id { await store.loadMore() } }
-                        }
-                        .onDelete { offsets in
-                            let ids = offsets.map { group.chats[$0].id }
-                            Task { await store.delete(ids) }
-                        }
+    private func list(_ groups: [ChatGroup]) -> some View {
+        List {
+            ForEach(groups) { group in
+                Section {
+                    GroupHeader(group.title)
+
+                    ForEach(group.chats) { chat in
+                        NavigationLink(value: chat.id) { ChatRow(chat: chat) }
+                            .task { if chat.id == groups.last?.chats.last?.id { await store.loadMore() } }
+                    }
+                    .onDelete { offsets in
+                        let ids = offsets.map { group.chats[$0].id }
+                        Task { await store.delete(ids) }
                     }
                 }
             }
-            .listStyle(.plain)
-            .refreshable { await store.refresh() }
         }
+        .listStyle(.plain)
+        .refreshable { await store.refresh() }
     }
 
     @ViewBuilder
     private var emptyList: some View {
-        if let problem = store.problem, search.isEmpty {
-            ServerProblem(message: problem, retry: store.refresh)
-        } else if search.isEmpty {
+        if search.isEmpty {
             ContentUnavailableView {
                 Label("No chats yet", systemImage: "bubble.left.and.text.bubble.right")
             } description: {
@@ -80,7 +81,7 @@ struct AskView: View {
 
     private func newChat() {
         Task {
-            if let id = await store.start() {
+            if let id = try? await store.start() {
                 path = NavigationPath([id])
             }
         }

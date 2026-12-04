@@ -3,28 +3,14 @@ import SwiftUI
 struct PersonLoader: View {
     let id: Int
 
-    @State private var person: Person?
-    @State private var problem: String?
+    @State private var person: Loadable<Person> = .loading
 
     var body: some View {
-        Group {
-            if let person {
-                PersonView(person: person, others: [])
-            } else if let problem {
-                ServerProblem(message: problem, retry: load)
-            } else {
-                ProgressView()
-            }
-        }
-        .task { if person == nil { await load() } }
+        LoadView(person, retry: load) { PersonView(person: $0, others: []) }
+            .task { if person.value == nil { await load() } }
     }
 
     private func load() async {
-        do {
-            person = try await API.current.person(id)
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+        person = await person.reload { try await API.current.person(id) }
     }
 }

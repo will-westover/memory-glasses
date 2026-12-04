@@ -9,24 +9,16 @@ struct RoomView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var scene: SCNScene?
-    @State private var problem: String?
+    @State private var scene: Loadable<SCNScene> = .loading
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let scene {
-                    RoomScene(scene: scene) { _, index in
-                        pick(index)
-                        dismiss()
-                    }
-                    .ignoresSafeArea(edges: .bottom)
-                } else if let problem {
-                    ContentUnavailableView("Couldn't load the room", systemImage: "cube.transparent",
-                                           description: Text(problem))
-                } else {
-                    ProgressView("Loading the room…")
+            LoadView(scene, retry: load, placeholder: { ProgressView("Loading the room…") }) { scene in
+                RoomScene(scene: scene) { _, index in
+                    pick(index)
+                    dismiss()
                 }
+                .ignoresSafeArea(edges: .bottom)
             }
             .navigationTitle("Room")
             .navigationBarTitleDisplayMode(.inline)
@@ -44,12 +36,10 @@ struct RoomView: View {
     }
 
     private func load() async {
-        do {
+        scene = await scene.reload {
             let mesh = try await RoomScene.mesh(of: recordingId)
 
-            scene = try RoomScene.build(mesh: mesh, layers: [SceneLayer(path: path, frames: frames, color: .systemOrange)])
-        } catch {
-            problem = error.localizedDescription
+            return try RoomScene.build(mesh: mesh, layers: [SceneLayer(path: path, frames: frames, color: .systemOrange)])
         }
     }
 }

@@ -7,22 +7,15 @@ struct PlaceView: View {
 
     let place: WorldPlace
 
-    @State private var scene: SCNScene?
-    @State private var rooms: [(name: String, frames: [(recording: SceneRecording, frame: Frame)])] = []
-    @State private var problem: String?
+    @State private var built: Loadable<BuiltPlace> = .loading
     @State private var openedFrame: Fact?
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let scene {
-                RoomScene(scene: scene) { layer, index in open(layer, index) }
+        LoadView(built, retry: load, placeholder: { ProgressView("Building the place…") }) { built in
+            VStack(spacing: 0) {
+                RoomScene(scene: built.scene) { layer, index in open(layer, index, in: built.rooms) }
 
-                legend
-            } else if let problem {
-                ContentUnavailableView("Couldn't load the place", systemImage: "cube.transparent", description: Text(problem))
-            } else {
-                ProgressView("Building the place…")
-                    .frame(maxHeight: .infinity)
+                legend(built.rooms)
             }
         }
         .navigationTitle(place.label)
@@ -31,7 +24,7 @@ struct PlaceView: View {
         .task { await load() }
     }
 
-    private var legend: some View {
+    private func legend(_ rooms: [PlacedRoom]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 14) {
                 ForEach(Array(rooms.enumerated()), id: \.offset) { position, room in
@@ -50,7 +43,7 @@ struct PlaceView: View {
         .background(.bar)
     }
 
-    private func open(_ layer: Int, _ index: Int) {
+    private func open(_ layer: Int, _ index: Int, in rooms: [PlacedRoom]) {
         guard rooms.indices.contains(layer), rooms[layer].frames.indices.contains(index) else { return }
 
         let (recording, frame) = rooms[layer].frames[index]
@@ -60,7 +53,7 @@ struct PlaceView: View {
     }
 
     private func load() async {
-        do {
+        built = await built.reload {
             let loaded = try await API.current.placeScene(place.id)
             var mesh: URL?
 
@@ -68,7 +61,7 @@ struct PlaceView: View {
                 mesh = try await RoomScene.mesh(of: meshMoment)
             }
 
-            var grouped: [(name: String, frames: [(recording: SceneRecording, frame: Frame)])] = []
+            var grouped: [PlacedRoom] = []
 
             for recording in loaded.moments {
                 for frame in recording.frames {
@@ -87,10 +80,14 @@ struct PlaceView: View {
             }
             let paths = loaded.moments.map { SceneLayer(path: $0.path, frames: [], color: .systemGray) }
 
-            scene = try RoomScene.build(mesh: mesh, layers: roomLayers + paths)
-            rooms = grouped
-        } catch {
-            problem = error.localizedDescription
+            return BuiltPlace(scene: try RoomScene.build(mesh: mesh, layers: roomLayers + paths), rooms: grouped)
         }
     }
+}
+
+typealias PlacedRoom = (name: String, frames: [(recording: SceneRecording, frame: Frame)])
+
+struct BuiltPlace {
+    let scene: SCNScene
+    let rooms: [PlacedRoom]
 }

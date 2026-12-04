@@ -101,7 +101,7 @@ struct ChatView: View {
 
     private func prepare() async {
         if store.turns[id] == nil {
-            await store.load(id)
+            try? await store.load(id)
         }
 
         guard (store.turns[id] ?? []).isEmpty, store.frameContexts[id] == nil else { return }

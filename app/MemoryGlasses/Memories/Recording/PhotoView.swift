@@ -7,25 +7,20 @@ struct PhotoView: View {
 
     let fact: Fact
 
-    @State private var detail: RecordingDetail?
-    @State private var problem: String?
+    @State private var detail: Loadable<RecordingDetail> = .loading
     @State private var index = 0
     @State private var clip = ClipPlayer()
     @State private var showDetails = false
 
     var body: some View {
-        Group {
-            if let detail, !detail.frames.isEmpty {
+        LoadView(detail, retry: load) { detail in
+            if detail.frames.isEmpty {
+                ContentUnavailableView("No photos in this recording", systemImage: "photo")
+            } else {
                 ScrollView {
                     content(detail)
                         .padding(.vertical, 12)
                 }
-            } else if let problem {
-                ServerProblem(message: problem, retry: load)
-            } else if detail != nil {
-                ContentUnavailableView("No photos in this recording", systemImage: "photo")
-            } else {
-                ProgressView()
             }
         }
         .navigationTitle(fact.at.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
@@ -144,7 +139,7 @@ struct PhotoView: View {
             return
         }
 
-        guard let frames = detail?.frames, !frames.isEmpty else { return }
+        guard let frames = detail.value?.frames, !frames.isEmpty else { return }
 
         let start = max(0, frames[min(index, frames.count - 1)].offsetSeconds - Self.listenBefore)
 
@@ -152,14 +147,11 @@ struct PhotoView: View {
     }
 
     private func load() async {
-        do {
+        detail = await detail.reload {
             let loaded = try await API.current.recording(fact.momentId)
-
             index = startIndex(in: loaded.frames)
-            detail = loaded
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
+
+            return loaded
         }
     }
 

@@ -165,6 +165,8 @@ struct GlassesView: View {
             serverReachable = true
             serverMessage = "Connected"
         } catch {
+            guard !error.isCancellation else { return }
+
             serverReachable = false
             serverMessage = error.localizedDescription
             return

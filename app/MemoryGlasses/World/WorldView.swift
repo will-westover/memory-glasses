@@ -2,23 +2,14 @@ import MapKit
 import SwiftUI
 
 struct WorldView: View {
-    @State private var world: World?
-    @State private var problem: String?
+    @State private var world: Loadable<World> = .loading
     @State private var camera: MapCameraPosition = .automatic
     @State private var selectedPlace: WorldPlace?
     @State private var selectedRecording: RecordingRoute?
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let world {
-                    content(world)
-                } else if let problem {
-                    ServerProblem(message: problem, retry: load)
-                } else {
-                    ProgressView()
-                }
-            }
+            LoadView(world, retry: load) { content($0) }
             .navigationTitle("World")
             .navigationDestination(for: WorldPlace.self) { PlaceView(place: $0) }
             .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0) }
@@ -116,11 +107,6 @@ struct WorldView: View {
     }
 
     private func load() async {
-        do {
-            world = try await API.current.world()
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+        world = await world.reload { try await API.current.world() }
     }
 }
