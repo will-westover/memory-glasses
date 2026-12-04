@@ -10,6 +10,7 @@ struct GlassesView: View {
     @State private var serverReachable = false
     @State private var settingsLoaded = false
     @State private var savedRecording: Bool?
+    @State private var problem: String?
 
     private let link = GlassesLink.shared
     private static let presets: [(name: String, rate: Double)] = [("Light", 10), ("Normal", 30), ("Detailed", GlassesSettings.maxFramesPerMinute)]
@@ -89,6 +90,7 @@ struct GlassesView: View {
                     }
                 }
             }
+            .problemToast($problem)
             .navigationTitle("Glasses")
             .task(id: address + token) { await load() }
             .task(id: address + token) { await watchGlasses() }
@@ -181,6 +183,7 @@ struct GlassesView: View {
             serverMessage = "Saved"
         } catch {
             serverMessage = error.localizedDescription
+            problem = error.localizedDescription
         }
     }
 }

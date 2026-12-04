@@ -114,9 +114,9 @@ final class ChatStore {
         throw StreamFailure(message: "The answer stopped partway.", dropped: true)
     }
 
-    func delete(_ ids: [UUID]) async {
+    func delete(_ ids: [UUID]) async throws {
         for id in ids {
-            try? await API.current.deleteChat(id)
+            try await API.current.deleteChat(id)
             turns[id] = nil
             frameContexts[id] = nil
         }

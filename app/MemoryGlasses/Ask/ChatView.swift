@@ -9,6 +9,7 @@ struct ChatView: View {
 
     @State private var draft = ""
     @State private var suggestions: [String]?
+    @State private var problem: String?
     @FocusState private var composing: Bool
 
     private let fallbackSuggestions = [
@@ -59,6 +60,7 @@ struct ChatView: View {
                     .accessibilityLabel("New chat")
             }
         }
+        .problemToast($problem)
         .task { await prepare() }
     }
 
@@ -101,7 +103,7 @@ struct ChatView: View {
 
     private func prepare() async {
         if store.turns[id] == nil {
-            try? await store.load(id)
+            await $problem.attempt { try await store.load(id) }
         }
 
         guard (store.turns[id] ?? []).isEmpty, store.frameContexts[id] == nil else { return }

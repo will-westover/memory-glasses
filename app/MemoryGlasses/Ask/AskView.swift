@@ -5,6 +5,7 @@ struct AskView: View {
 
     @State private var path = NavigationPath()
     @State private var search = ""
+    @State private var problem: String?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -12,6 +13,7 @@ struct AskView: View {
 
             chatList(groups)
                 .searchable(text: $search, prompt: "Search chats")
+                .problemToast($problem)
                 .navigationTitle("Ask")
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -52,7 +54,7 @@ struct AskView: View {
                     }
                     .onDelete { offsets in
                         let ids = offsets.map { group.chats[$0].id }
-                        Task { await store.delete(ids) }
+                        Task { await $problem.attempt { try await store.delete(ids) } }
                     }
                 }
             }
@@ -79,8 +81,8 @@ struct AskView: View {
 
     private func newChat() {
         Task {
-            if let id = try? await store.start() {
-                path = NavigationPath([id])
+            await $problem.attempt {
+                path = NavigationPath([try await store.start()])
             }
         }
     }

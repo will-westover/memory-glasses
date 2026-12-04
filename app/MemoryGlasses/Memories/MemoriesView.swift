@@ -6,6 +6,7 @@ struct MemoriesView: View {
     @State private var store = MemoriesStore()
     @State private var query = ""
     @State private var showingRecorder = false
+    @State private var problem: String?
 
     var body: some View {
         @Bindable var router = router
@@ -31,6 +32,7 @@ struct MemoriesView: View {
             .onChange(of: router.tab) { _, tab in
                 if tab != .memories { router.clearTrail() }
             }
+            .problemToast($problem)
             .navigationTitle("Memories")
             .searchable(text: $query, prompt: "Search your memories")
             .toolbar {
@@ -56,7 +58,7 @@ struct MemoriesView: View {
             if !store.active.isEmpty {
                 Section {
                     ForEach(store.active) { upload in
-                        UploadRow(upload: upload) { try? await store.retry(upload) }
+                        UploadRow(upload: upload) { await $problem.attempt { try await store.retry(upload) } }
                     }
                 }
             }

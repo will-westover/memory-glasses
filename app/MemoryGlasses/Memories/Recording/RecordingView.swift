@@ -11,6 +11,7 @@ struct RecordingView: View {
     @State private var asking: FrameContext?
     @State private var inspecting: Frame?
     @State private var showingRoom = false
+    @State private var problem: String?
 
     init(route: RecordingRoute) {
         self.route = route
@@ -31,6 +32,7 @@ struct RecordingView: View {
                 }
             }
         }
+        .problemToast($problem)
         .safeAreaInset(edge: .top) {
             if router.trail != nil { TrailPill() }
         }
@@ -123,7 +125,7 @@ struct RecordingView: View {
 
         return SpokenLineRow(line: line, spoken: isFocusedLine(line), now: playback.playing ? playback.seconds : nil,
                              play: hasVideo ? { playback.seek($0, play: true) } : nil,
-                             nameSpeaker: { try? await model.nameSpeaker(of: line, $0) })
+                             nameSpeaker: { person in await $problem.attempt { try await model.nameSpeaker(of: line, person) } })
     }
 
     private var focused: Fact? {
