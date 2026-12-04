@@ -27,6 +27,23 @@ Inside `server/server/`, the same word means the same thing at every layer:
 | Files | [shared/storage.py](server/server/shared/storage.py), [shared/files.py](server/server/shared/files.py) | | Cloudflare R2 |
 | Evals | [evals.py](server/server/evals.py), [evals/questions.json](server/evals/questions.json) | [api/settings.py](server/server/api/settings.py) (stats) | |
 
+Inside `app/MemoryGlasses/`: `App/` starts the app and holds the tabs, `Networking/` talks to the server, `Models/`
+holds what it sends, `Design/` and `Support/` are shared views and helpers, and each screen has a folder: `Ask/`,
+`Memories/` (one recording in `Memories/Recording/`), `World/`, `People/`, `Glasses/` and `Record/`. Each screen
+keeps its data in a store (`ChatStore`, `MemoriesStore`, `WorldStore`, `PeopleStore`).
+
+## Quick start
+
+1. Server: `cd server && uv sync`, then copy `.env.example` to `.env` and fill it in. The face and voice models go
+   in `server/models/` (step 7 below and [ingest/faces.py](server/server/ingest/faces.py) name them).
+2. `make test` runs the tests; `uv run ruff check . && uv run ruff format --check .` in `server/` checks the style.
+3. `make evals` asks the test questions and grades the answers.
+4. `make app` builds the iPhone app; open `app/MemoryGlasses.xcodeproj` in Xcode to run it on a phone. Its server
+   and token come from `app/Config.xcconfig` and the ignored `app/Local.xcconfig`.
+5. `make firmware` builds the glasses; copy `firmware/glasses/glasses.example.toml` to `glasses.toml` first.
+6. `make deploy` builds the server and worker and deploys them to Cloud Run; `server/deploy/secrets.sh` copies the
+   secrets from `server/.env` first.
+
 ## What happens to a photo
 
 In short: photo → caption → faces, place and rooms → scenes and things → spots → links to earlier recordings →
@@ -66,14 +83,15 @@ changes → overview → activities, conversations and the day → facts, projec
    Each thing seen again is compared with the last time it was seen; if it moved or its state changed, one sentence
    is kept on that sighting, here and in later recordings that saw it: [ingest/changes.py](server/server/ingest/changes.py).
 10. The recording gets a title and overview ([ingest/overview.py](server/server/ingest/overview.py)), scenes are
-    grouped into activities and passages into conversations, and the day's summary is rewritten from its activities:
+    grouped into activities (each marks the few words that carry its point) and passages into conversations, and
+    the day's summary is rewritten from its activities:
     [ingest/activities.py](server/server/ingest/activities.py). Each summary is an event in one tree (day, recording,
     activity, then scenes and conversations, and passages under scenes): [db/world.py](server/server/db/world.py).
 11. Facts, the search index, are projected from all of this with no model call: one per frame, speech passage,
     passage summary, scene, thing and person in a scene, text, change, conversation, activity and recording, each
-    pointing at its photos and event, and one per day pointing at its day event
-    ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and project again;
-    only text that changed is embedded again.
+    pointing at its photos and event, and one per day pointing at its day event; a thing's fact says the room it was
+    seen from ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and
+    project again; only text that changed is embedded again.
 
 A recording made in the app skips steps 1 to 5: it stays on the phone until it has uploaded straight to storage
 ([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
@@ -103,9 +121,10 @@ Run `make` to list them.
 | Command | What it does |
 | --- | --- |
 | `make test` | Run the server tests |
-| `make evals` | Ask the dev questions and grade the agent's answers (about a minute) |
+| `make evals` | Ask the dev questions; a judge grades each answer correct, partial, wrong or unclear (about a minute) |
 | `make evals ARGS="--set all --mode both"` | Every question, agent and plain baseline; add `--repeat 2` before a decision |
 | `make evals ARGS="--check-judge RUN"` | Grade a saved run again several ways and report how often the judge agrees with itself |
+| `make evals ARGS="--regrade RUN"` | Grade a saved run's answers again and save it as a new run |
 | `make recall` | Check whether the first search finds each question's evidence and photos, by kind (seconds) |
 | `make recordings` | List the recordings |
 | `make app` | Build the iPhone app for the Simulator |
@@ -117,7 +136,8 @@ Run `make` to list them.
 
 Everything else on the server runs from `server/` as `uv run python -m server.<module>`, for example
 `server.agent "what did the sign say?"`, `server.agent.search "sign"`, `server.ingest.pipeline video.mov`,
-`server.ingest.places list`, `server.ingest.facts --all`, `server.names list`. `--help` lists each one's options.
+`server.ingest.places list`, `server.ingest.facts --all`, `server.ingest.after_captions --narratives`,
+`server.names list`. `--help` lists each one's options.
 
 ## More
 
