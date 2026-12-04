@@ -1,8 +1,10 @@
 import ARKit
 import AVFoundation
 import CoreLocation
+import Observation
 
-final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationManagerDelegate {
+@Observable
+final class Recorder: NSObject, ARSessionDelegate, CLLocationManagerDelegate {
     enum Stage: Equatable {
         case ready
         case recording
@@ -19,42 +21,49 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
     static let recogniseSeconds = 10.0
     static let locationWaitSteps = 15
 
-    @Published private(set) var stage: Stage = .ready
-    @Published private(set) var elapsed: TimeInterval = 0
-    @Published private(set) var trackingMessage = "Starting camera…"
-    @Published private(set) var placeMessage = ""
+    private(set) var stage: Stage = .ready
+    private(set) var elapsed: TimeInterval = 0
+    private(set) var trackingMessage = "Starting camera…"
+    private(set) var placeMessage = ""
+    private(set) var canRetry = false
 
-    let session = ARSession()
     let hasLidar = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
     let canRecord = ARWorldTrackingConfiguration.isSupported
 
-    private let queue = DispatchQueue(label: "recorder")
-    private let locationManager = CLLocationManager()
-    private var location: CLLocation?
+    @ObservationIgnored private let queue = DispatchQueue(label: "recorder")
+    @ObservationIgnored private var location: CLLocation?
 
-    private var writer: AVAssetWriter?
-    private var videoInput: AVAssetWriterInput?
-    private var audioInput: AVAssetWriterInput?
-    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var firstFrameTime: TimeInterval?
-    private var lastVideoFrameTime: TimeInterval = 0
-    private var isRecording = false
-    private var poses: [[Double]] = []
-    private var lastPoseTime: TimeInterval = 0
-    private var startedAt = Date()
-    private var outputURL: URL?
-    private var candidatePlace: Place?
-    private var recognisedPlace: Place?
-    private var lookingSince = Date()
-    private var waitingName: String?
-
-    var canRetry: Bool { waitingName != nil }
-
-    override init() {
-        super.init()
+    @ObservationIgnored lazy var session: ARSession = {
+        let session = ARSession()
         session.delegate = self
         session.delegateQueue = queue
-        locationManager.delegate = self
+
+        return session
+    }()
+
+    @ObservationIgnored private lazy var locationManager: CLLocationManager = {
+        let manager = CLLocationManager()
+        manager.delegate = self
+
+        return manager
+    }()
+
+    @ObservationIgnored private var writer: AVAssetWriter?
+    @ObservationIgnored private var videoInput: AVAssetWriterInput?
+    @ObservationIgnored private var audioInput: AVAssetWriterInput?
+    @ObservationIgnored private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
+    @ObservationIgnored private var firstFrameTime: TimeInterval?
+    @ObservationIgnored private var lastVideoFrameTime: TimeInterval = 0
+    @ObservationIgnored private var isRecording = false
+    @ObservationIgnored private var poses: [[Double]] = []
+    @ObservationIgnored private var lastPoseTime: TimeInterval = 0
+    @ObservationIgnored private var startedAt = Date()
+    @ObservationIgnored private var outputURL: URL?
+    @ObservationIgnored private var candidatePlace: Place?
+    @ObservationIgnored private var recognisedPlace: Place?
+    @ObservationIgnored private var lookingSince = Date()
+    @ObservationIgnored private var waitingName: String? {
+        didSet { canRetry = waitingName != nil }
     }
 
     func startCamera() {
@@ -413,6 +422,9 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
 
             self.waitingName = nil
             stage = .uploaded
+        } catch let error as APIError where error.isRefusal {
+            self.waitingName = nil
+            stage = .failed("The server refused the recording: \(error.localizedDescription)")
         } catch {
             stage = .failed("Upload failed. It's saved on the phone and will try again later.")
         }

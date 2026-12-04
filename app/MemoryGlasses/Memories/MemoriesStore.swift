@@ -6,6 +6,7 @@ import Observation
 final class MemoriesStore {
     private(set) var recordings: Loadable<[RecordingSummary]> = .loading
     private(set) var uploads: [UploadStatus] = []
+    private(set) var refused: [RefusedRecording] = []
     private(set) var results: [Fact] = []
     private(set) var searching = false
     private(set) var more = false
@@ -33,6 +34,7 @@ final class MemoriesStore {
         recordings = await recordings.reload { try await API.current.recordings() }
         more = recordings.value?.isEmpty == false
         uploads = await fetchedUploads ?? uploads
+        refused = await RecordingQueue.shared.refused()
     }
 
     func refreshTop() async {
@@ -43,6 +45,7 @@ final class MemoriesStore {
         }
 
         uploads = await fetchedUploads ?? uploads
+        refused = await RecordingQueue.shared.refused()
     }
 
     func loadMore() async {
@@ -82,6 +85,11 @@ final class MemoriesStore {
         if let fresh = try? await API.current.uploads() {
             uploads = fresh
         }
+    }
+
+    func discard(_ recording: RefusedRecording) async throws {
+        try await RecordingQueue.shared.discard(recording.id)
+        refused = await RecordingQueue.shared.refused()
     }
 
     func watchUploads() async {

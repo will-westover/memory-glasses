@@ -7,6 +7,14 @@ struct WaitingRecording: Codable {
     let placeId: Int?
     var links: DirectUploadLinks?
     var linksAt: Date?
+    var refusal: String?
+    var keptAt: Date?
+}
+
+struct RefusedRecording: Identifiable {
+    let id: String
+    let keptAt: Date?
+    let reason: String
 }
 
 actor RecordingQueue {
@@ -37,7 +45,8 @@ actor RecordingQueue {
             }
         }
 
-        let waiting = WaitingRecording(video: video.lastPathComponent, extras: files, framesPerMinute: framesPerMinute, placeId: placeId)
+        let waiting = WaitingRecording(video: video.lastPathComponent, extras: files, framesPerMinute: framesPerMinute,
+                                       placeId: placeId, keptAt: .now)
         try save(waiting, in: kept)
 
         return name
@@ -56,19 +65,50 @@ actor RecordingQueue {
     }
 
     func sendWaiting() async {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-
-        for name in names.sorted() {
+        for name in names() where manifest(name)?.refusal == nil {
             try? await send(name)
         }
     }
 
-    private func upload(_ name: String, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let kept = folder.appendingPathComponent(name, isDirectory: true)
-        let manifest = kept.appendingPathComponent("recording.json")
+    func refused() -> [RefusedRecording] {
+        names().compactMap { name in
+            guard let waiting = manifest(name), let reason = waiting.refusal else { return nil }
 
-        guard let data = try? Data(contentsOf: manifest),
-              var waiting = try? JSONDecoder().decode(WaitingRecording.self, from: data) else { return }
+            return RefusedRecording(id: name, keptAt: waiting.keptAt, reason: reason)
+        }
+    }
+
+    func discard(_ name: String) throws {
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(name, isDirectory: true))
+    }
+
+    private func names() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+    }
+
+    private func manifest(_ name: String) -> WaitingRecording? {
+        let file = folder.appendingPathComponent(name, isDirectory: true).appendingPathComponent("recording.json")
+
+        guard let data = try? Data(contentsOf: file) else { return nil }
+
+        return try? JSONDecoder().decode(WaitingRecording.self, from: data)
+    }
+
+    private func upload(_ name: String, progress: @escaping @Sendable (Double) -> Void) async throws {
+        do {
+            try await transfer(name, from: folder.appendingPathComponent(name, isDirectory: true), progress: progress)
+        } catch let error as APIError where error.isRefusal {
+            if var waiting = manifest(name) {
+                waiting.refusal = error.localizedDescription
+                try? save(waiting, in: folder.appendingPathComponent(name, isDirectory: true))
+            }
+
+            throw error
+        }
+    }
+
+    private func transfer(_ name: String, from kept: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard var waiting = manifest(name), waiting.refusal == nil else { return }
 
         let api = API.current
         let video = kept.appendingPathComponent(waiting.video)

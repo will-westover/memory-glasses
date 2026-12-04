@@ -18,7 +18,7 @@ struct MemoriesView: View {
                                    searching: store.searching)
                 } else {
                     LoadView(store.recordings, retry: store.load, placeholder: { PlaceholderRows() }) { recordings in
-                        if recordings.isEmpty && store.active.isEmpty {
+                        if recordings.isEmpty && store.active.isEmpty && store.refused.isEmpty {
                             ContentUnavailableView("Nothing recorded yet", systemImage: "clock")
                         } else {
                             list(recordings)
@@ -55,8 +55,12 @@ struct MemoriesView: View {
 
     private func list(_ recordings: [RecordingSummary]) -> some View {
         List {
-            if !store.active.isEmpty {
+            if !store.active.isEmpty || !store.refused.isEmpty {
                 Section {
+                    ForEach(store.refused) { recording in
+                        RefusedRow(recording: recording) { await $problem.attempt { try await store.discard(recording) } }
+                    }
+
                     ForEach(store.active) { upload in
                         UploadRow(upload: upload) { await $problem.attempt { try await store.retry(upload) } }
                     }

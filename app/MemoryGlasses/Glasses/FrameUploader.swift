@@ -15,6 +15,7 @@ private struct PresignedFrameUpload: Decodable {
 actor FrameUploader {
     private static let spaceToLeaveFree: Int64 = 500 << 20
     private static let longestWait = 60.0
+    private static let parkedSeconds = 7.0 * 24 * 3600
 
     private let folder: URL
     private let parked: URL
@@ -66,6 +67,8 @@ actor FrameUploader {
         flushing = true
         defer { flushing = false }
 
+        removeOldParked()
+
         var sent = 0
         var settings: GlassesSettings?
 
@@ -95,6 +98,15 @@ actor FrameUploader {
         }
 
         return FlushResult(sent: sent, waiting: queued().count, settings: settings)
+    }
+
+    private func removeOldParked() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: parked, includingPropertiesForKeys: nil)) ?? []
+        let cutoff = Date().timeIntervalSince1970 - Self.parkedSeconds
+
+        for file in files where (Self.taken(of: file) ?? 0) < cutoff {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     private func queued() -> [URL] {

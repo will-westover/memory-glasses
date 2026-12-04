@@ -3,7 +3,7 @@ import SwiftUI
 struct RecordView: View {
     @Environment(\.dismiss) private var dismiss
 
-    @StateObject private var recorder = Recorder()
+    @State private var recorder = Recorder()
     @State private var framesPerMinute = 30.0
 
     var body: some View {
