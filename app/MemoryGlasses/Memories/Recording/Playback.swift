@@ -4,11 +4,12 @@ import SwiftUI
 @MainActor
 @Observable
 final class RecordingPlayback {
-    var player: AVPlayer?
-    var seconds = 0.0
-    var duration = 0.0
-    var playing = false
+    private(set) var player: AVPlayer?
+    private(set) var seconds = 0.0
+    private(set) var duration = 0.0
+    private(set) var playing = false
 
+    @ObservationIgnored var onTick: (@MainActor (Double) -> Void)?
     @ObservationIgnored private var observer: TimeObserver?
     @ObservationIgnored private var loading = false
 
@@ -29,18 +30,25 @@ final class RecordingPlayback {
         if let length = try? await asset.load(.duration), length.isNumeric { duration = length.seconds }
 
         observer = TimeObserver(loaded) { [weak self, weak loaded] time in
-            self?.seconds = time.seconds
-            self?.playing = (loaded?.rate ?? 0) != 0
+            self?.tick(time.seconds, playing: (loaded?.rate ?? 0) != 0)
         }
         player = loaded
         seek(start)
     }
 
     func seek(_ to: Double, play: Bool = false) {
-        seconds = to
+        tick(to, playing: playing)
         player?.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
 
         if play { self.play() }
+    }
+
+    private func tick(_ time: Double, playing now: Bool) {
+        seconds = time
+
+        if playing != now { playing = now }
+
+        onTick?(time)
     }
 
     func stop() {

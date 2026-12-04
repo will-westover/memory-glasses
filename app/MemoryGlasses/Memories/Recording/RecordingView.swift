@@ -27,8 +27,8 @@ struct RecordingView: View {
                 }
                 .onChange(of: router.focusChangeCount) { applyFocus(scroller) }
                 .onAppear { applyFocus(scroller) }
-                .onChange(of: model.spokenLine(detail)) { _, line in
-                    if let line { withAnimation(.easeInOut) { scroller.scrollTo("line-\(line)", anchor: .center) } }
+                .onChange(of: model.spokenLine) { _, line in
+                    if let line { withAnimation(.easeInOut) { scroller.scrollTo(line, anchor: .center) } }
                 }
             }
         }
@@ -55,10 +55,13 @@ struct RecordingView: View {
                 }
             }
         }
-        .task { await model.load() }
+        .task {
+            model.cite(router.citedSources(in: route.id))
+            await model.load()
+        }
         .task { await people.appear() }
         .onDisappear { model.playback.stop() }
-        .onChange(of: model.playback.seconds) { model.follow(model.playback.seconds) }
+        .onChange(of: router.focusChangeCount) { model.cite(router.citedSources(in: route.id)) }
         .onChange(of: model.index) { model.seekToPhoto() }
         .sheet(item: $asking) { ChatSheet(context: $0) }
         .sheet(item: $inspecting) { PhotoContents(frame: $0) }
@@ -68,7 +71,7 @@ struct RecordingView: View {
     }
 
     private func content(_ detail: RecordingDetail) -> some View {
-        let activity = model.activity(at: model.currentOffset(detail, focused: focused))
+        let activity = model.activity
 
         return VStack(alignment: .leading, spacing: 28) {
             RecordingHeader(startedAt: route.startedAt, title: detail.title, place: detail.place?.name,
@@ -96,8 +99,8 @@ struct RecordingView: View {
             }
 
             if !detail.transcript.isEmpty {
-                TranscriptSection(lines: detail.transcript.sentences, playing: model.playback.playing,
-                                  toggle: detail.hasVideo ? { model.togglePlaying(detail.transcript.sentences) } : nil,
+                TranscriptSection(lines: model.sentences, playing: model.playback.playing,
+                                  toggle: detail.hasVideo ? { model.togglePlaying() } : nil,
                                   lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
                     .padding(.horizontal, Theme.gutter)
             }
@@ -110,20 +113,21 @@ struct RecordingView: View {
             RecordingPlayer(playback: model.playback)
 
             if !detail.frames.isEmpty {
-                Filmstrip(frames: detail.frames, index: $model.index, markers: markers(detail), range: focusRange,
-                          ticks: model.ticks(in: detail.frames),
+                Filmstrip(frames: detail.frames, index: $model.index, markers: model.markers, range: focusRange,
+                          ticks: model.ticks,
                           inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })
             }
         } else if !detail.frames.isEmpty {
-            PhotoPager(frames: detail.frames, index: $model.index, markers: markers(detail), range: focusRange,
-                       ticks: model.ticks(in: detail.frames))
+            PhotoPager(frames: detail.frames, index: $model.index, markers: model.markers, range: focusRange,
+                       ticks: model.ticks)
         }
     }
 
     private func lineRow(_ line: SpokenLine, hasVideo: Bool) -> SpokenLineRow {
         let playback = model.playback
 
-        return SpokenLineRow(line: line, spoken: isFocusedLine(line), now: playback.playing ? playback.seconds : nil,
+        return SpokenLineRow(line: line, spoken: isFocusedLine(line), playback: playback,
+                             current: model.currentLine == line.start,
                              play: hasVideo ? { playback.seek($0, play: true) } : nil,
                              nameSpeaker: { person in await $problem.attempt { try await model.nameSpeaker(of: line, person) } })
     }
@@ -148,31 +152,19 @@ struct RecordingView: View {
         return line.end >= focusRange.lowerBound && line.start <= focusRange.upperBound
     }
 
-    private func markers(_ detail: RecordingDetail) -> [Int: Int] {
-        var result: [Int: Int] = [:]
-
-        for (number, fact) in router.citedSources(in: route.id) {
-            if let position = detail.frames.nearest(to: fact.offsetSeconds), result[position] == nil {
-                result[position] = number
-            }
-        }
-
-        return result
-    }
-
     private func applyFocus(_ scroller: ScrollViewProxy) {
-        guard let focused, let detail = model.detail.value else { return }
+        guard let focused, model.detail.value != nil else { return }
 
-        if let position = detail.frames.nearest(to: focused.offsetSeconds) {
+        if let position = model.nearestFrame(to: focused.offsetSeconds) {
             withAnimation(.snappy) { model.index = position }
         }
 
-        if focused.isSpeech, let line = detail.transcript.first(where: isFocusedLine) {
-            scroll(scroller, to: "line-\(line.start)")
+        if focused.isSpeech, let line = model.sentences.first(where: isFocusedLine) {
+            scroll(scroller, to: line.start)
         }
     }
 
-    private func scroll(_ scroller: ScrollViewProxy, to target: String) {
+    private func scroll(_ scroller: ScrollViewProxy, to target: Double) {
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             withAnimation(.snappy) { scroller.scrollTo(target, anchor: .center) }

@@ -25,8 +25,8 @@ struct TranscriptSection: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(lines, id: \.self) { line in
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(lines, id: \.start) { line in
                     lineRow(line)
                 }
             }
@@ -37,7 +37,8 @@ struct TranscriptSection: View {
 struct SpokenLineRow: View {
     let line: SpokenLine
     let spoken: Bool
-    let now: Double?
+    let playback: RecordingPlayback
+    let current: Bool
     let play: ((Double) -> Void)?
     let nameSpeaker: (Int?) async -> Void
 
@@ -59,7 +60,7 @@ struct SpokenLineRow: View {
 
                 Text(text)
                     .font(.subheadline)
-                    .foregroundStyle(now == nil || isCurrent ? Color.primary : Color.secondary)
+                    .foregroundStyle(!playback.playing || current ? Color.primary : Color.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,21 +80,14 @@ struct SpokenLineRow: View {
         .padding(spoken ? 8 : 0)
         .background(spoken ? Theme.cited.opacity(0.18) : .clear,
                     in: .rounded(Theme.smallRadius))
-        .id("line-\(line.start)")
-    }
-
-    private var isCurrent: Bool {
-        guard let now else { return false }
-
-        return now >= line.start && now < max(line.end, line.start + 0.5)
     }
 
     private var text: AttributedString {
-        guard let now, isCurrent else { return KeywordMatch.emphasize(line.text, spoken ? router.focusWords : []) }
+        guard current, playback.playing else { return KeywordMatch.emphasize(line.text, spoken ? router.focusWords : []) }
 
         var result = AttributedString(line.text)
 
-        if let range = SpokenWords.current(in: line, at: now), let found = Range(range, in: result) {
+        if let range = SpokenWords.current(in: line, at: playback.seconds), let found = Range(range, in: result) {
             result[found].backgroundColor = Theme.highlight
         }
 
