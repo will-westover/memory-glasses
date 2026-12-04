@@ -166,17 +166,6 @@ def reprocess(recording_id: str, body: Rate, conn: psycopg.Connection = Depends(
     return {"id": job_id, "status": "processing"}
 
 
-@router.get("/moments/{recording_id}/video")
-def recording_video(recording_id: str) -> Response:
-    """Stream a recording's original video."""
-    path = video_path(recording_id, download=False)
-
-    if path is None:
-        raise HTTPException(404, "no video for this recording")
-
-    return redirect_to_stored(path, video_type(path))
-
-
 @router.get("/moments/{recording_id}/video/link")
 def recording_video_link(recording_id: str) -> dict:
     """Return a short-lived link that plays a recording's video straight from R2."""

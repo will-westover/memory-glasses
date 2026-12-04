@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 
 from server import db
 from server.agent import chat
-from server.agent import answer_events, ask_agent, fact_record
+from server.agent import answer_events, fact_record
 from server.agent.search import search
 from server.api.shared import ChatQuestion, connection, fact_json, image_url
 
@@ -134,24 +134,6 @@ def give_title(chat_id: UUID, question: str, answer: str | None) -> None:
     with db.pool().connection() as conn:
         if db.chat_title(conn, chat_id) is None:
             db.set_title(conn, chat_id, chat.make_title(conn, question, answer or "(no answer)"))
-
-
-@router.post("/conversations/{chat_id}/ask")
-def ask_in_chat(chat_id: UUID, body: ChatQuestion, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Answer a question using the chat so far, and store both."""
-    history, frame, question_message = question_context(conn, chat_id, body)
-
-    try:
-        replies = ask_agent(conn, body.question, history=history, frame=frame)["messages"]
-    except Exception as error:
-        conn.rollback()
-        replies = failure_messages(error)
-
-    turn = save_turn(conn, chat_id, [question_message, *replies])
-    conn.commit()
-    give_title(chat_id, body.question, (turn["answer"] or {}).get("answer"))
-
-    return turn
 
 
 def sse_event(name: str, data: dict) -> str:

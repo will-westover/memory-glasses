@@ -226,15 +226,9 @@ def answer_events(
 
 
 def ask_agent(
-    conn,
-    question: str,
-    model: str = AGENT_MODEL,
-    history: list[tuple[str, str]] = (),
-    use_nearby: bool = True,
-    frame: dict | None = None,
-    recordings: list[str] | None = None,
+    conn, question: str, model: str = AGENT_MODEL, use_nearby: bool = True, recordings: list[str] | None = None
 ) -> dict:
     """Answer a question with the tools and return the result."""
-    events = answer_events(conn, question, model, history, use_nearby, frame, recordings)
+    events = answer_events(conn, question, model, use_nearby=use_nearby, recordings=recordings)
 
     return next(payload for kind, payload in events if kind == "result")
