@@ -9,9 +9,7 @@ struct AskView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            let groups = store.groups()
-
-            chatList(groups)
+            chatList(store.groups)
                 .searchable(text: $search, prompt: "Search chats")
                 .problemToast($problem)
                 .navigationTitle("Ask")

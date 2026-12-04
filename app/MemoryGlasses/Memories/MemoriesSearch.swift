@@ -3,7 +3,7 @@ import SwiftUI
 struct MemoriesSearch: View {
     let query: String
     let results: [Fact]
-    let recordings: [RecordingSummary]
+    let groups: [HitGroup]
     let searching: Bool
 
     @Environment(Router.self) private var router
@@ -17,11 +17,11 @@ struct MemoriesSearch: View {
             }
         } else {
             List {
-                ForEach(groups, id: \.recordingId) { group in
+                ForEach(groups) { group in
                     Section {
                         ForEach(group.hits, id: \.fact.id) { hit in
                             Button { router.openSearch(results, at: hit.position, query: query) } label: {
-                                HitRow(fact: hit.fact, marked: KeywordMatch.sharedKeywords(source: hit.fact.text, context: query))
+                                HitRow(fact: hit.fact, marked: hit.marked)
                             }
                             .buttonStyle(.plain)
                         }
@@ -34,26 +34,8 @@ struct MemoriesSearch: View {
         }
     }
 
-    private struct HitGroup {
-        let recordingId: String
-        let hits: [(position: Int, fact: Fact)]
-    }
-
-    private var groups: [HitGroup] {
-        var order: [String] = []
-        var hits: [String: [(position: Int, fact: Fact)]] = [:]
-
-        for (position, fact) in results.enumerated() {
-            if hits[fact.momentId] == nil { order.append(fact.momentId) }
-
-            hits[fact.momentId, default: []].append((position, fact))
-        }
-
-        return order.map { HitGroup(recordingId: $0, hits: hits[$0] ?? []) }
-    }
-
     private func header(_ group: HitGroup) -> some View {
-        let recording = recordings.first { $0.id == group.recordingId }
+        let recording = group.recording
         let start = recording?.startedAt ?? group.hits[0].fact.route.startedAt
 
         return VStack(alignment: .leading, spacing: 6) {

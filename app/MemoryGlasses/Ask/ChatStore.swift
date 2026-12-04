@@ -4,7 +4,10 @@ import Observation
 @MainActor
 @Observable
 final class ChatStore {
-    private(set) var summaries: Loadable<[ChatSummary]> = .loading
+    private(set) var summaries: Loadable<[ChatSummary]> = .loading {
+        didSet { groups = ChatGroup.group(summaries.value ?? []) }
+    }
+    private(set) var groups: [ChatGroup] = []
     private(set) var turns: [UUID: [Turn]] = [:]
     private(set) var frameContexts: [UUID: FrameContext] = [:]
     private var more = false
@@ -38,7 +41,8 @@ final class ChatStore {
 
     func load(_ id: UUID) async throws {
         let detail = try await API.current.chat(id)
-        let local = (turns[id] ?? []).filter { turn in !detail.turns.contains { $0.id == turn.id } }
+        let saved = Set(detail.turns.map(\.id))
+        let local = (turns[id] ?? []).filter { !saved.contains($0.id) }
         turns[id] = detail.turns + local
     }
 
@@ -122,32 +126,6 @@ final class ChatStore {
         }
 
         await refresh()
-    }
-
-    func groups() -> [ChatGroup] {
-        let calendar = Calendar.current
-        let weekAgo = calendar.date(byAdding: .day, value: -7, to: .now) ?? .now
-
-        let buckets: [(String, (ChatSummary) -> Bool)] = [
-            ("Today", { calendar.isDateInToday($0.updatedAt) }),
-            ("Yesterday", { calendar.isDateInYesterday($0.updatedAt) }),
-            ("Previous 7 days", { $0.updatedAt > weekAgo }),
-            ("Older", { _ in true }),
-        ]
-
-        var remaining = summaries.value ?? []
-        var groups: [ChatGroup] = []
-
-        for (title, belongs) in buckets {
-            let members = remaining.filter(belongs)
-            remaining.removeAll(where: belongs)
-
-            if !members.isEmpty {
-                groups.append(ChatGroup(title: title, chats: members))
-            }
-        }
-
-        return groups
     }
 
     private func updateTurn(_ turnID: UUID, in id: UUID, change: (inout Turn) -> Void) {

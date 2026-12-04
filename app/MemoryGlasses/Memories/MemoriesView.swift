@@ -14,7 +14,7 @@ struct MemoriesView: View {
         NavigationStack(path: $router.memoriesPath) {
             Group {
                 if !query.isEmpty {
-                    MemoriesSearch(query: query, results: store.results, recordings: store.recordings.value ?? [],
+                    MemoriesSearch(query: query, results: store.results, groups: store.hitGroups,
                                    searching: store.searching)
                 } else {
                     LoadView(store.recordings, retry: store.load, placeholder: { PlaceholderRows() }) { recordings in
@@ -67,13 +67,11 @@ struct MemoriesView: View {
                 }
             }
 
-            let byDay = Dictionary(grouping: recordings) { Calendar.current.startOfDay(for: $0.startedAt) }
-
-            ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
+            ForEach(store.days) { day in
                 Section {
-                    GroupHeader(day.formatted(.dateTime.weekday(.wide).month().day()))
+                    GroupHeader(day.day.formatted(.dateTime.weekday(.wide).month().day()))
 
-                    ForEach(byDay[day] ?? []) { recording in
+                    ForEach(day.recordings) { recording in
                         NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {
                             RecordingRow(recording: recording)
                         }

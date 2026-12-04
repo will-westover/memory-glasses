@@ -2,20 +2,20 @@ import MapKit
 import SwiftUI
 
 struct WorldView: View {
-    @State private var world: Loadable<World> = .loading
+    @State private var store = WorldStore()
     @State private var camera: MapCameraPosition = .automatic
     @State private var selectedPlace: WorldPlace?
     @State private var selectedRecording: RecordingRoute?
 
     var body: some View {
         NavigationStack {
-            LoadView(world, retry: load) { content($0) }
+            LoadView(store.world, retry: store.load) { content($0) }
             .navigationTitle("World")
             .navigationDestination(for: WorldPlace.self) { PlaceView(place: $0) }
             .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0) }
             .navigationDestination(item: $selectedPlace) { PlaceView(place: $0) }
             .navigationDestination(item: $selectedRecording) { RecordingView(route: $0) }
-            .task { await load() }
+            .task { await store.load() }
         }
     }
 
@@ -34,11 +34,9 @@ struct WorldView: View {
                         .listRowSeparator(.hidden)
                 }
 
-                let places = world.places.filter { $0.moments > 0 }
-
-                if !places.isEmpty {
+                if !store.visited.isEmpty {
                     Section {
-                        ForEach(places) { place in
+                        ForEach(store.visited) { place in
                             if place.hasMap {
                                 NavigationLink(value: place) { placeRow(place) }
                             } else {
@@ -51,7 +49,7 @@ struct WorldView: View {
                 }
 
                 Section {
-                    ForEach(world.moments.filter { $0.place == nil }) { recording in
+                    ForEach(store.unplaced) { recording in
                         NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {
                             Label(recording.startedAt.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
                                   systemImage: sourceIcon(recording.source).symbol)
@@ -62,7 +60,7 @@ struct WorldView: View {
                 }
             }
             .listStyle(.plain)
-            .refreshable { await load() }
+            .refreshable { await store.load() }
         }
     }
 
@@ -92,7 +90,7 @@ struct WorldView: View {
                 }
             }
 
-            ForEach(world.moments.filter { $0.place == nil }) { recording in
+            ForEach(store.unplaced) { recording in
                 Annotation("", coordinate: CLLocationCoordinate2D(latitude: recording.lat, longitude: recording.lon)) {
                     Button { selectedRecording = RecordingRoute(id: recording.id, startedAt: recording.startedAt) } label: {
                         FrameImage(path: recording.cover, small: true)
@@ -104,9 +102,5 @@ struct WorldView: View {
             }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
-    }
-
-    private func load() async {
-        world = await world.reload { try await API.current.world() }
     }
 }

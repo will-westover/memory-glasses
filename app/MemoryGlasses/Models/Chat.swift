@@ -14,6 +14,23 @@ struct ChatGroup: Identifiable {
     let chats: [ChatSummary]
 
     var id: String { title }
+
+    static func group(_ chats: [ChatSummary]) -> [ChatGroup] {
+        let calendar = Calendar.current
+        let weekAgo = calendar.date(byAdding: .day, value: -7, to: .now) ?? .now
+        let titles = ["Today", "Yesterday", "Previous 7 days", "Older"]
+        var members: [String: [ChatSummary]] = [:]
+
+        for chat in chats {
+            let title = calendar.isDateInToday(chat.updatedAt) ? titles[0]
+                : calendar.isDateInYesterday(chat.updatedAt) ? titles[1]
+                : chat.updatedAt > weekAgo ? titles[2] : titles[3]
+
+            members[title, default: []].append(chat)
+        }
+
+        return titles.compactMap { title in members[title].map { ChatGroup(title: title, chats: $0) } }
+    }
 }
 
 struct ChatDetail: Decodable {

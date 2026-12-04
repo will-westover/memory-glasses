@@ -4,10 +4,14 @@ import Observation
 @MainActor
 @Observable
 final class MemoriesStore {
-    private(set) var recordings: Loadable<[RecordingSummary]> = .loading
+    private(set) var recordings: Loadable<[RecordingSummary]> = .loading {
+        didSet { days = RecordingDay.group(recordings.value ?? []) }
+    }
+    private(set) var days: [RecordingDay] = []
     private(set) var uploads: [UploadStatus] = []
     private(set) var refused: [RefusedRecording] = []
     private(set) var results: [Fact] = []
+    private(set) var hitGroups: [HitGroup] = []
     private(set) var searching = false
     private(set) var more = false
     private var loadingMore = false
@@ -67,6 +71,7 @@ final class MemoriesStore {
 
         guard !text.isEmpty else {
             results = []
+            hitGroups = []
             return
         }
 
@@ -76,6 +81,7 @@ final class MemoriesStore {
         guard !Task.isCancelled else { return }
 
         results = found?.results ?? []
+        hitGroups = HitGroup.group(results, query: text, recordings: recordings.value ?? [])
         searching = false
     }
 
@@ -116,7 +122,50 @@ final class MemoriesStore {
             return
         }
 
-        let older = kept.filter { old in !first.contains { $0.id == old.id } }
+        let fresh = Set(first.map(\.id))
+        let older = kept.filter { !fresh.contains($0.id) }
         recordings = .loaded((first + older).sorted { $0.startedAt > $1.startedAt })
+    }
+}
+
+struct RecordingDay: Identifiable {
+    let day: Date
+    let recordings: [RecordingSummary]
+
+    var id: Date { day }
+
+    static func group(_ recordings: [RecordingSummary]) -> [RecordingDay] {
+        let calendar = Calendar.current
+        let byDay = Dictionary(grouping: recordings) { calendar.startOfDay(for: $0.startedAt) }
+
+        return byDay.keys.sorted(by: >).map { RecordingDay(day: $0, recordings: byDay[$0] ?? []) }
+    }
+}
+
+struct HitGroup: Identifiable {
+    let id: String
+    let recording: RecordingSummary?
+    let hits: [Hit]
+
+    struct Hit {
+        let position: Int
+        let fact: Fact
+        let marked: Set<String>
+    }
+
+    static func group(_ results: [Fact], query: String, recordings: [RecordingSummary]) -> [HitGroup] {
+        let known = Dictionary(recordings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let words = KeywordMatch.keywords(in: query)
+        var order: [String] = []
+        var hits: [String: [Hit]] = [:]
+
+        for (position, fact) in results.enumerated() {
+            if hits[fact.momentId] == nil { order.append(fact.momentId) }
+
+            let marked = KeywordMatch.keywords(in: fact.text).intersection(words)
+            hits[fact.momentId, default: []].append(Hit(position: position, fact: fact, marked: marked))
+        }
+
+        return order.map { HitGroup(id: $0, recording: known[$0], hits: hits[$0] ?? []) }
     }
 }
