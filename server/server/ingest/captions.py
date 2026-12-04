@@ -51,7 +51,7 @@ class SeenText(BaseModel):
 
 class Caption(BaseModel):
     summary: str = Field(description="One or two sentences: what is happening, where, and what stands out")
-    objects: list[SeenObject] = Field(description="Every separate object visible, up to 20")
+    objects: list[SeenObject] = Field(description="Every separate object visible")
     texts: list[SeenText] = Field(description="Each piece of readable text; empty if there is none")
 
 
