@@ -105,6 +105,7 @@ Run `make` to list them.
 | `make test` | Run the server tests |
 | `make evals` | Ask the dev questions and grade the agent's answers (about a minute) |
 | `make evals ARGS="--set all --mode both"` | Every question, agent and plain baseline; add `--repeat 2` before a decision |
+| `make evals ARGS="--check-judge RUN"` | Grade a saved run again several ways and report how often the judge agrees with itself |
 | `make recall` | Check whether the first search finds each question's evidence and photos, by kind (seconds) |
 | `make recordings` | List the recordings |
 | `make app` | Build the iPhone app for the Simulator |
