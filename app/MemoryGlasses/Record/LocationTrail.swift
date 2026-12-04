@@ -15,9 +15,11 @@ struct Trail: Encodable {
 final class LocationTrail: NSObject, CLLocationManagerDelegate {
     static let shared = LocationTrail()
     static let stillHereSeconds = 60.0
+    static let keptSeconds = 24.0 * 3600
 
     private let manager = CLLocationManager()
-    private var waiting: [TrailPoint] = []
+    private var waiting: [(number: Int, at: Date, point: TrailPoint)] = []
+    private var kept = 0
     private var latest: CLLocation?
     private var lastPointAt = Date.distantPast
     private var sending = false
@@ -65,15 +67,21 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
         defer { sending = false }
 
         let batch = waiting
+        let sentThrough = batch.last?.number ?? 0
 
-        if (try? await API.current.sendLocations(Trail(points: batch))) != nil {
-            waiting.removeFirst(min(batch.count, waiting.count))
+        if (try? await API.current.sendLocations(Trail(points: batch.map(\.point)))) != nil {
+            waiting.removeAll { $0.number <= sentThrough }
         }
     }
 
     private func keep(_ location: CLLocation, at: Date) {
-        waiting.append(TrailPoint(at: at.ISO8601Format(), lat: location.coordinate.latitude, lon: location.coordinate.longitude,
-                                  accuracyM: location.horizontalAccuracy))
+        let point = TrailPoint(at: at.ISO8601Format(), lat: location.coordinate.latitude, lon: location.coordinate.longitude,
+                               accuracyM: location.horizontalAccuracy)
+        let oldest = Date().addingTimeInterval(-Self.keptSeconds)
+
+        kept += 1
+        waiting.removeAll { $0.at < oldest }
+        waiting.append((kept, at, point))
         lastPointAt = at
     }
 

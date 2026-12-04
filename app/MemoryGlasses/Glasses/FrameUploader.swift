@@ -24,6 +24,7 @@ actor FrameUploader {
     private var presignedUploads: [String: (url: URL, name: String)] = [:]
     private var fileSequence = 0
     private var flushing = false
+    private var known: [URL]?
 
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -38,11 +39,15 @@ actor FrameUploader {
         fileSequence += 1
         let name = String(format: "%.3f-%06d-%@-%u.jpg", Date().timeIntervalSince1970, fileSequence, frame.recording, frame.number)
 
+        let file = folder.appendingPathComponent(name)
+
         do {
-            try frame.jpeg.write(to: folder.appendingPathComponent(name))
+            try frame.jpeg.write(to: file)
         } catch {
             return false
         }
+
+        if known != nil { known?.append(file) }
 
         return true
     }
@@ -75,6 +80,7 @@ actor FrameUploader {
         while let file = queued().first {
             guard let recording = Self.recording(of: file), let jpeg = try? Data(contentsOf: file) else {
                 try? FileManager.default.removeItem(at: file)
+                dropFirst(file)
                 continue
             }
 
@@ -87,6 +93,7 @@ actor FrameUploader {
                 failures = 0
             } catch let error as APIError where error.isRefusal {
                 try? FileManager.default.moveItem(at: file, to: parked.appendingPathComponent(file.lastPathComponent))
+                dropFirst(file)
                 continue
             } catch {
                 failures += 1
@@ -95,9 +102,14 @@ actor FrameUploader {
             }
 
             try? FileManager.default.removeItem(at: file)
+            dropFirst(file)
         }
 
         return FlushResult(sent: sent, waiting: queued().count, settings: settings)
+    }
+
+    private func dropFirst(_ file: URL) {
+        if known?.first == file { known?.removeFirst() }
     }
 
     private func removeOldParked() {
@@ -110,9 +122,13 @@ actor FrameUploader {
     }
 
     private func queued() -> [URL] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        if let known { return known }
 
-        return files.filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let sorted = files.filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        known = sorted
+
+        return sorted
     }
 
     private static func recording(of file: URL) -> String? {
