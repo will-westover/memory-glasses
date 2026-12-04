@@ -77,7 +77,7 @@ changes → overview → activities, conversations and the day → facts, projec
 
 A recording made in the app skips steps 1 to 5: it stays on the phone until it has uploaded straight to storage
 ([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
-[Uploads.swift](app/MemoryGlasses/Networking/Uploads.swift)) and the pipeline runs on it.
+[API+Uploads.swift](app/MemoryGlasses/Networking/API+Uploads.swift)) and the pipeline runs on it.
 
 ## What happens to a question
 
