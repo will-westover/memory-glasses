@@ -27,7 +27,9 @@ struct MemoriesView: View {
                 }
             }
             .onChange(of: router.memoriesPath.count) { _, depth in
-                if depth == 0 { router.clearTrail() }
+                guard depth == 0 else { return }
+
+                if router.trail?.fromChat == true { router.backToChat() } else { router.clearTrail() }
             }
             .onChange(of: router.tab) { _, tab in
                 if tab != .memories { router.clearTrail() }
