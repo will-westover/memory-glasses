@@ -93,7 +93,7 @@ actor RecordingQueue {
     }
 
     private func alreadyArrived(_ id: UUID, api: API) async -> Bool {
-        let uploads: [UploadStatus]? = try? await api.get("/uploads")
+        let uploads = try? await api.uploads()
 
         return uploads?.contains { $0.id == id && $0.status != "uploading" } ?? false
     }

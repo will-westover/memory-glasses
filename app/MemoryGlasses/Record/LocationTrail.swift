@@ -66,7 +66,7 @@ final class LocationTrail: NSObject, CLLocationManagerDelegate {
 
         let batch = waiting
 
-        if (try? await API.current.send("/locations", method: "POST", body: Trail(points: batch)) as EmptyReply) != nil {
+        if (try? await API.current.sendLocations(Trail(points: batch))) != nil {
             waiting.removeFirst(min(batch.count, waiting.count))
         }
     }

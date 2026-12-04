@@ -21,7 +21,7 @@ struct RecordView: View {
         .background(.black)
         .onAppear { recorder.startCamera() }
         .task {
-            if let saved: GlassesSettings = try? await API.current.get("/settings") {
+            if let saved = try? await API.current.settings() {
                 framesPerMinute = saved.framesPerMinute
             }
         }

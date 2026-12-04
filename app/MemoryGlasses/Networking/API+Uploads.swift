@@ -32,7 +32,15 @@ extension API {
         let start = DirectUpload(framesPerMinute: framesPerMinute.rounded(), placeId: placeId,
                                  videoSuffix: "." + video.pathExtension.lowercased(), extras: extras)
 
-        return try await send("/uploads", method: "POST", body: start)
+        return try await post("/uploads", body: start)
+    }
+
+    func uploads() async throws -> [UploadStatus] {
+        try await get("/uploads")
+    }
+
+    func retryUpload(_ id: UUID) async throws {
+        try await post("/uploads/\(id)/retry")
     }
 
     func uploadDirectly(_ links: DirectUploadLinks, video: URL, extras: [(field: String, url: URL)],
@@ -46,13 +54,9 @@ extension API {
 
             let delegate = field == "video" ? UploadProgress(report: progress) : nil
             let (_, response) = try await URLSession.shared.upload(for: request, fromFile: file, delegate: delegate)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-
-            guard status == 200 else {
-                throw APIError.status(status)
-            }
+            try API.check(response)
         }
 
-        let _: UploadID = try await send("/uploads/\(links.id)/done", method: "POST", body: [String: String]())
+        try await post("/uploads/\(links.id)/done")
     }
 }

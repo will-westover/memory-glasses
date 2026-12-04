@@ -95,7 +95,7 @@ struct MemoriesView: View {
         guard !Task.isCancelled else { return }
 
         searching = true
-        let found: SearchHits? = try? await API.current.get(withQuery("/search", [("q", text), ("limit", "40")]))
+        let found = try? await API.current.search(text)
 
         if !Task.isCancelled {
             results = found?.results ?? []
@@ -112,9 +112,9 @@ struct MemoriesView: View {
     }
 
     private func retry(_ upload: UploadStatus) async {
-        let _: UploadID? = try? await API.current.send("/uploads/\(upload.id)/retry", method: "POST", body: [String: String]())
+        try? await API.current.retryUpload(upload.id)
 
-        if let fresh: [UploadStatus] = try? await API.current.get("/uploads") {
+        if let fresh = try? await API.current.uploads() {
             uploads = fresh
         }
     }
@@ -123,7 +123,7 @@ struct MemoriesView: View {
         while !Task.isCancelled && active.contains(where: { $0.status != "failed" }) {
             try? await Task.sleep(for: .seconds(4))
 
-            guard !Task.isCancelled, let fresh: [UploadStatus] = try? await API.current.get("/uploads") else { continue }
+            guard !Task.isCancelled, let fresh = try? await API.current.uploads() else { continue }
 
             let finished = fresh.contains { upload in
                 upload.status == "ready" && uploads.contains { $0.id == upload.id && $0.status != "ready" }
@@ -138,12 +138,12 @@ struct MemoriesView: View {
     }
 
     private func page(before: Date?) async throws -> [RecordingSummary] {
-        try await API.current.get(withQuery("/moments", before.map { [("before", ISO8601DateFormatter().string(from: $0))] } ?? []))
+        try await API.current.recordings(before: before)
     }
 
     private func load() async {
         do {
-            async let fetchedUploads: [UploadStatus]? = try? API.current.get("/uploads")
+            async let fetchedUploads = try? API.current.uploads()
             let first = try await page(before: nil)
             recordings = first
             more = !first.isEmpty
@@ -157,7 +157,7 @@ struct MemoriesView: View {
     }
 
     private func refreshTop() async {
-        async let fetchedUploads: [UploadStatus]? = try? API.current.get("/uploads")
+        async let fetchedUploads = try? API.current.uploads()
 
         if let first = try? await page(before: nil) {
             merge(first)

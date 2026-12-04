@@ -159,7 +159,7 @@ actor FrameUploader {
 
         let (_, response) = try await URLSession.shared.data(for: request)
 
-        return (response as? HTTPURLResponse)?.statusCode == 200
+        return (try? API.check(response)) != nil
     }
 
     private func storePresignedUpload(from reply: Data, for recording: String) {

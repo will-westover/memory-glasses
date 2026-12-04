@@ -117,7 +117,7 @@ struct WorldView: View {
 
     private func load() async {
         do {
-            world = try await API.current.get("/world")
+            world = try await API.current.world()
             problem = nil
         } catch {
             problem = error.localizedDescription

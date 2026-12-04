@@ -108,7 +108,7 @@ struct StatsView: View {
 
     private func load() async {
         do {
-            stats = try await API.current.get("/stats")
+            stats = try await API.current.stats()
             problem = nil
         } catch {
             problem = error.localizedDescription

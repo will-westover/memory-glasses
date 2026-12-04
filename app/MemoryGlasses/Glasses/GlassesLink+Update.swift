@@ -44,7 +44,7 @@ extension GlassesLink {
 
     static func download(_ link: String) async -> Data? {
         guard let url = URL(string: link), let (image, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+              (try? API.check(response)) != nil else { return nil }
 
         return image
     }
@@ -146,7 +146,7 @@ extension GlassesLink {
         isCheckingForUpdate = true
         defer { isCheckingForUpdate = false }
 
-        let latest: FirmwareRelease? = try? await API.current.get("/glasses/firmware")
+        let latest = try? await API.current.latestFirmware()
         availableUpdate = latest.flatMap { $0.version > version ? $0 : nil }
 
         guard let found = availableUpdate else {

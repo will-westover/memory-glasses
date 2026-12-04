@@ -18,7 +18,9 @@ final class RecordingPlayback {
         loading = true
         defer { loading = false }
 
-        guard let asset = await Self.asset(for: recordingId) else { return }
+        guard let url = try? await API.current.videoURL(recordingId) else { return }
+
+        let asset = AVURLAsset(url: url)
 
         try? AVAudioSession.sharedInstance().setCategory(.playback)
 
@@ -32,27 +34,6 @@ final class RecordingPlayback {
         }
         player = loaded
         seek(start)
-    }
-
-    private static func asset(for recordingId: String) async -> AVURLAsset? {
-        let api = API.current
-
-        if let link: VideoLink = try? await api.get("/moments/\(recordingId)/video/link"), let direct = link.url, let url = URL(string: direct) {
-            return AVURLAsset(url: url)
-        }
-
-        guard let request = try? api.request("/moments/\(recordingId)/video"),
-              let (_, response) = try? await URLSession.shared.bytes(for: request, delegate: StayPut()),
-              let reply = response as? HTTPURLResponse else { return nil }
-
-        if (300..<400).contains(reply.statusCode), let location = reply.value(forHTTPHeaderField: "Location"),
-           let url = URL(string: location, relativeTo: request.url) {
-            return AVURLAsset(url: url.absoluteURL)
-        }
-
-        guard reply.statusCode == 200, let url = request.url else { return nil }
-
-        return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": request.allHTTPHeaderFields ?? [:]])
     }
 
     func seek(_ to: Double, play: Bool = false) {
@@ -92,10 +73,6 @@ struct RecordingPlayer: View {
     }
 }
 
-struct VideoLink: Decodable {
-    let url: String?
-}
-
 final class TimeObserver {
     private let player: AVPlayer
     private let token: Any
@@ -109,12 +86,5 @@ final class TimeObserver {
 
     deinit {
         player.removeTimeObserver(token)
-    }
-}
-
-final class StayPut: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? {
-        nil
     }
 }

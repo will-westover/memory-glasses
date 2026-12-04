@@ -106,18 +106,13 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
     }
 
     private func nearestPlaceMap() async -> (Place, ARWorldMap)? {
-        var path = "/places"
-
         for _ in 0..<Self.locationWaitSteps where location == nil && locationManager.location == nil {
             try? await Task.sleep(for: .milliseconds(200))
         }
 
-        if let location = location ?? locationManager.location {
-            path += "?lat=\(location.coordinate.latitude)&lon=\(location.coordinate.longitude)"
-        }
-
-        guard let places: [Place] = try? await API.current.get(path), let latest = places.first(where: \.hasMap),
-              let data = try? await API.current.download("/places/\(latest.id)/map"),
+        guard let places = try? await API.current.places(near: location ?? locationManager.location),
+              let latest = places.first(where: \.hasMap),
+              let data = try? await API.current.placeMap(latest.id),
               let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: data)
         else { return nil }
 
@@ -234,7 +229,7 @@ final class Recorder: NSObject, ObservableObject, ARSessionDelegate, CLLocationM
     private func metadata() -> [AVMetadataItem] {
         let date = AVMutableMetadataItem()
         date.identifier = .quickTimeMetadataCreationDate
-        date.value = ISO8601DateFormatter().string(from: .now) as NSString
+        date.value = API.timestamp(.now) as NSString
 
         var items: [AVMetadataItem] = [date]
 

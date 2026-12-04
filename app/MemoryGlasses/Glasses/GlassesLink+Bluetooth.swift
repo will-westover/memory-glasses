@@ -107,7 +107,7 @@ extension GlassesLink: CBPeripheralDelegate {
         beginHandshake(on: peripheral, auth: service.characteristics?.first { $0.uuid == Self.authCharacteristicID })
 
         Task { @MainActor in
-            if let settings: GlassesSettings = try? await API.current.get("/settings") {
+            if let settings = try? await API.current.settings() {
                 self.lastSettings = settings
                 self.sendSettings(settings, displayText: self.glassesDisplayText.isEmpty ? nil : self.glassesDisplayText)
             }

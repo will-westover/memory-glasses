@@ -15,7 +15,7 @@ struct RoomScene: UIViewRepresentable {
         let file = FileManager.default.temporaryDirectory.appending(path: "room-\(recordingId).obj")
 
         if !FileManager.default.fileExists(atPath: file.path) {
-            try await API.current.download("/moments/\(recordingId)/mesh").write(to: file)
+            try await API.current.mesh(recordingId).write(to: file)
         }
 
         return file

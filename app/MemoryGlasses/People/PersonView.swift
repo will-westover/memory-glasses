@@ -102,7 +102,7 @@ struct PersonView: View {
 
     private func load() async {
         do {
-            detail = try await API.current.get("/people/\(person.id)")
+            detail = try await API.current.personDetail(person.id)
         } catch {
             status = error.localizedDescription
         }
@@ -114,8 +114,7 @@ struct PersonView: View {
         guard trimmed != savedName else { return }
 
         do {
-            let _: EmptyReply = try await API.current.send("/people/\(person.id)", method: "PUT",
-                                                   body: NameUpdate(name: trimmed.isEmpty ? nil : trimmed))
+            try await API.current.name(person: person.id, trimmed.isEmpty ? nil : trimmed)
             savedName = trimmed
             status = "Saved"
         } catch {
@@ -128,7 +127,7 @@ struct PersonView: View {
         defer { working = false }
 
         do {
-            let _: EmptyReply = try await API.current.send("/people/\(person.id)/merge", method: "POST", body: MergeRequest(into: other.id))
+            try await API.current.merge(person: person.id, into: other.id)
             dismiss()
         } catch {
             status = error.localizedDescription
@@ -140,7 +139,7 @@ struct PersonView: View {
         defer { working = false }
 
         do {
-            try await API.current.delete("/people/\(person.id)")
+            try await API.current.forget(person: person.id)
             dismiss()
         } catch {
             status = error.localizedDescription

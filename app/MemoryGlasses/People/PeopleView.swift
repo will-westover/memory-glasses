@@ -34,7 +34,7 @@ struct PeopleView: View {
 
     private func load() async {
         do {
-            people = try await API.current.get("/people")
+            people = try await API.current.people()
             more = !people.isEmpty
             problem = nil
         } catch {
@@ -45,7 +45,7 @@ struct PeopleView: View {
     }
 
     private func loadMore() async {
-        guard more, let next: [Person] = try? await API.current.get("/people?offset=\(people.count)") else { return }
+        guard more, let next = try? await API.current.people(from: people.count) else { return }
 
         let fresh = next.filter { found in !people.contains { $0.id == found.id } }
         people += fresh

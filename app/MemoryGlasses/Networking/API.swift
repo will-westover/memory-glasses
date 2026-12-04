@@ -19,6 +19,12 @@ enum APIError: LocalizedError {
     }
 }
 
+extension Error {
+    var isCancellation: Bool {
+        self is CancellationError || (self as? URLError)?.code == .cancelled
+    }
+}
+
 struct API {
     static let defaultAddress = built("ServerAddress") ?? "http://127.0.0.1:8000"
     static let defaultToken = built("ServerToken") ?? ""
@@ -60,20 +66,44 @@ struct API {
         return encoder
     }()
 
+    private static let dates = ISO8601DateFormatter()
+
+    static func timestamp(_ date: Date) -> String {
+        dates.string(from: date)
+    }
+
     @Sendable static func decodeDate(_ decoder: Decoder) throws -> Date {
         let container = try decoder.singleValueContainer()
         let text = try container.decode(String.self)
         let wholeSeconds = text.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
 
-        guard let date = ISO8601DateFormatter().date(from: wholeSeconds) else {
+        guard let date = dates.date(from: wholeSeconds) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a date: \(text)")
         }
 
         return date
     }
 
-    func request(_ path: String, method: String = "GET", body: Data? = nil) throws -> URLRequest {
-        guard let url = URL(string: address.trimmingCharacters(in: .whitespaces) + path) else {
+    static func check(_ response: URLResponse) throws {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+
+        guard (200..<300).contains(status) else {
+            throw APIError.status(status)
+        }
+    }
+
+    func request(_ path: String, query: [String: String] = [:], method: String = "GET", body: Data? = nil) throws -> URLRequest {
+        guard var components = URLComponents(string: address.trimmingCharacters(in: .whitespaces) + path) else {
+            throw APIError.badAddress
+        }
+
+        if !query.isEmpty {
+            let items = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            components.queryItems = (components.queryItems ?? []) + items
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
+
+        guard let url = components.url else {
             throw APIError.badAddress
         }
 
@@ -95,49 +125,60 @@ struct API {
 
     func data(for request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request, delegate: TokenStaysHome())
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-
-        guard status == 200 else {
-            throw APIError.status(status)
-        }
+        try API.check(response)
 
         return data
     }
 
-    func wake() async throws {
-        _ = try await data(for: request("/settings"))
+    private func call(_ method: String, _ path: String, query: [String: String] = [:],
+                      body: (any Encodable)? = nil) async throws -> Data {
+        let encoded = try body.map { try API.encoder.encode($0) }
+
+        return try await data(for: request(path, query: query, method: method, body: encoded))
     }
 
-    func get<Result: Decodable>(_ path: String) async throws -> Result {
-        try API.decoder.decode(Result.self, from: await data(for: request(path)))
+    func get<Result: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> Result {
+        try API.decoder.decode(Result.self, from: await call("GET", path, query: query))
     }
 
-    func send<Body: Encodable, Result: Decodable>(_ path: String, method: String, body: Body) async throws -> Result {
-        let encoded = try API.encoder.encode(body)
+    func post<Result: Decodable>(_ path: String, body: (any Encodable)? = nil) async throws -> Result {
+        try API.decoder.decode(Result.self, from: await call("POST", path, body: body))
+    }
 
-        return try API.decoder.decode(Result.self, from: await data(for: request(path, method: method, body: encoded)))
+    func post(_ path: String, body: (any Encodable)? = nil) async throws {
+        _ = try await call("POST", path, body: body)
+    }
+
+    func put<Result: Decodable>(_ path: String, body: any Encodable) async throws -> Result {
+        try API.decoder.decode(Result.self, from: await call("PUT", path, body: body))
+    }
+
+    func put(_ path: String, body: any Encodable) async throws {
+        _ = try await call("PUT", path, body: body)
     }
 
     func delete(_ path: String) async throws {
-        _ = try await data(for: request(path, method: "DELETE"))
+        _ = try await call("DELETE", path)
     }
 
-    func download(_ path: String) async throws -> Data {
-        try await data(for: request(path))
+    func download(_ path: String, query: [String: String] = [:]) async throws -> Data {
+        try await call("GET", path, query: query)
     }
 
-    func audio(recording: String, from start: Double, to end: Double) async throws -> Data {
-        try await data(for: request("/moments/\(recording)/audio?start=\(start)&end=\(end)"))
+    func events(_ path: String, body: any Encodable) async throws -> ServerEvents {
+        var request = try request(path, method: "POST", body: API.encoder.encode(body))
+        request.timeoutInterval = 180
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request, delegate: TokenStaysHome())
+        try API.check(response)
+
+        return ServerEvents(lines: bytes.lines)
     }
-}
 
-func withQuery(_ path: String, _ items: [(String, String)]) -> String {
-    var components = URLComponents()
-    components.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
-
-    guard let query = components.percentEncodedQuery, !query.isEmpty else { return path }
-
-    return path + "?" + query.replacingOccurrences(of: "+", with: "%2B")
+    func wake() async throws {
+        _ = try await download("/settings")
+    }
 }
 
 final class TokenStaysHome: NSObject, URLSessionTaskDelegate {
@@ -151,5 +192,3 @@ final class TokenStaysHome: NSObject, URLSessionTaskDelegate {
         return next
     }
 }
-
-struct EmptyReply: Decodable {}

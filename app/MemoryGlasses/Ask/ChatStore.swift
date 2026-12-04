@@ -20,10 +20,8 @@ final class ChatStore {
     func search(_ text: String) async {
         query = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let path = withQuery("/conversations", query.isEmpty ? [] : [("q", query)])
-
         do {
-            summaries = try await API.current.get(path)
+            summaries = try await API.current.chats(matching: query)
             more = !summaries.isEmpty
             problem = nil
         } catch {
@@ -39,10 +37,7 @@ final class ChatStore {
         loadingMore = true
         defer { loadingMore = false }
 
-        let before = ("before", ISO8601DateFormatter().string(from: oldest.addingTimeInterval(1)))
-        let path = withQuery("/conversations", [before] + (query.isEmpty ? [] : [("q", query)]))
-
-        guard let next: [ChatSummary] = try? await API.current.get(path) else { return }
+        guard let next = try? await API.current.chats(matching: query, before: oldest.addingTimeInterval(1)) else { return }
 
         let fresh = next.filter { found in !summaries.contains { $0.id == found.id } }
         summaries += fresh
@@ -51,7 +46,7 @@ final class ChatStore {
 
     func load(_ id: UUID) async {
         do {
-            let detail: ChatDetail = try await API.current.get("/conversations/\(id)")
+            let detail = try await API.current.chat(id)
             let local = (turns[id] ?? []).filter { turn in !detail.turns.contains { $0.id == turn.id } }
             turns[id] = detail.turns + local
         } catch {
@@ -61,7 +56,7 @@ final class ChatStore {
 
     func start(about frame: FrameContext? = nil) async -> UUID? {
         do {
-            let detail: ChatDetail = try await API.current.send("/conversations", method: "POST", body: [String: String]())
+            let detail = try await API.current.startChat()
             turns[detail.id] = []
             frameContexts[detail.id] = frame
 
@@ -84,12 +79,8 @@ final class ChatStore {
         let body = ChatQuestion(question: question, frameId: frameContexts[id]?.id)
 
         do {
-            if let answered = try await stream(body, in: id, turn: pending.id) {
-                updateTurn(pending.id, in: id) { $0 = answered }
-            } else {
-                let answered: Turn = try await API.current.send("/conversations/\(id)/ask", method: "POST", body: body)
-                updateTurn(pending.id, in: id) { $0 = answered }
-            }
+            let answered = try await stream(body, in: id, turn: pending.id)
+            updateTurn(pending.id, in: id) { $0 = answered }
         } catch {
             let dropped = !(error is APIError) && (error as? StreamFailure)?.dropped != false
             let saved = dropped ? await savedTurn(in: id) : nil
@@ -108,7 +99,7 @@ final class ChatStore {
 
             let known = Set((turns[id] ?? []).map(\.id))
 
-            if let detail: ChatDetail = try? await API.current.get("/conversations/\(id)"),
+            if let detail = try? await API.current.chat(id),
                let found = detail.turns.last(where: { !known.contains($0.id) }) {
                 return found
             }
@@ -117,48 +108,21 @@ final class ChatStore {
         return nil
     }
 
-    private func stream(_ body: ChatQuestion, in id: UUID, turn: UUID) async throws -> Turn? {
-        var request = try API.current.request("/conversations/\(id)/ask/stream", method: "POST",
-                                              body: API.encoder.encode(body))
-        request.timeoutInterval = 180
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-
-        if status == 404 || status == 405 {
-            return nil
-        }
-
-        guard status == 200 else {
-            throw APIError.status(status)
-        }
-
-        var event = "message"
-
-        for try await line in bytes.lines {
-            if line.hasPrefix("event:") {
-                event = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
-                continue
-            }
-
-            guard line.hasPrefix("data:") else { continue }
-
-            let data = Data(line.dropFirst(5).trimmingCharacters(in: .whitespaces).utf8)
-
-            switch event {
+    private func stream(_ body: ChatQuestion, in id: UUID, turn: UUID) async throws -> Turn {
+        for try await event in try await API.current.askStream(body, in: id) {
+            switch event.name {
             case "step":
-                if let step = try? API.decoder.decode(LiveStep.self, from: data) {
+                if let step = try? API.decoder.decode(LiveStep.self, from: event.data) {
                     updateTurn(turn, in: id) { $0.steps.append(step) }
                 }
             case "delta":
-                if let delta = try? API.decoder.decode(StreamText.self, from: data) {
+                if let delta = try? API.decoder.decode(StreamText.self, from: event.data) {
                     updateTurn(turn, in: id) { $0.streamed += delta.text }
                 }
             case "done":
-                return try API.decoder.decode(Turn.self, from: data)
+                return try API.decoder.decode(Turn.self, from: event.data)
             case "error":
-                let problem = (try? API.decoder.decode(StreamProblem.self, from: data))?.message
+                let problem = (try? API.decoder.decode(StreamProblem.self, from: event.data))?.message
                 throw StreamFailure(message: problem ?? "The answer stopped partway.", dropped: false)
             default:
                 break
@@ -170,7 +134,7 @@ final class ChatStore {
 
     func delete(_ ids: [UUID]) async {
         for id in ids {
-            try? await API.current.delete("/conversations/\(id)")
+            try? await API.current.deleteChat(id)
             turns[id] = nil
             frameContexts[id] = nil
         }

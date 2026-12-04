@@ -152,14 +152,14 @@ struct GlassesView: View {
 
     private func watchGlasses() async {
         while !Task.isCancelled {
-            glassesStatus = try? await API.current.get("/glasses/status")
+            glassesStatus = try? await API.current.glassesStatus()
             try? await Task.sleep(for: .seconds(5))
         }
     }
 
     private func load() async {
         do {
-            settings = try await API.current.get("/settings")
+            settings = try await API.current.settings()
             savedRecording = settings.recording
             settingsLoaded = true
             serverReachable = true
@@ -173,7 +173,7 @@ struct GlassesView: View {
 
     private func save() async {
         do {
-            settings = try await API.current.send("/settings", method: "PUT", body: settings)
+            settings = try await API.current.save(settings)
             savedRecording = settings.recording
             link.applySettings(settings)
             serverMessage = "Saved"

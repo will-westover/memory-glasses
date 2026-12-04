@@ -241,16 +241,15 @@ struct RecordingView: View {
     }
 
     private func nameSpeaker(of line: SpokenLine, _ personId: Int?) async {
-        let _: EmptyReply? = try? await API.current.send("/transcript/speaker", method: "POST",
-                                                          body: SpeakerChoice(lineIds: line.ids, personId: personId))
+        try? await API.current.nameSpeaker(of: line.ids, as: personId)
         await load()
     }
 
     private func load() async {
         do {
-            async let walked: WalkedPath? = try? API.current.get("/moments/\(route.id)/path")
-            async let known: [Person]? = try? API.current.get("/people")
-            let loaded: RecordingDetail = try await API.current.get("/moments/\(route.id)")
+            async let walked = try? API.current.walkedPath(route.id)
+            async let known = try? API.current.people()
+            let loaded = try await API.current.recording(route.id)
 
             if let focus = route.focus {
                 index = loaded.frames.nearest(to: focus) ?? 0

@@ -61,7 +61,7 @@ struct PlaceView: View {
 
     private func load() async {
         do {
-            let loaded: PlaceScene = try await API.current.get("/places/\(place.id)/scene")
+            let loaded = try await API.current.placeScene(place.id)
             var mesh: URL?
 
             if let meshMoment = loaded.meshMoment {

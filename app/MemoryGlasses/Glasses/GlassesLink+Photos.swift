@@ -6,10 +6,6 @@ struct ReceivedFrame {
     let jpeg: Data
 }
 
-private struct RecordingEnded: Decodable {
-    let ended: [String]
-}
-
 extension GlassesLink {
     func handleFramePacket(_ value: Data) {
         guard isAuthenticated, firmwareTransfer == nil else { return }
@@ -107,8 +103,7 @@ extension GlassesLink {
     func reportEndedRecordings() async {
         for id in recordingsToEnd where await uploader.waiting(for: id) == 0 {
             do {
-                let _: RecordingEnded = try await API.current.send("/glasses/recordings/\(id)/end", method: "POST",
-                                                                   body: [String: String]())
+                try await API.current.endGlassesRecording(id)
                 recordingsToEnd.remove(id)
             } catch let error as APIError where error.isRefusal {
                 recordingsToEnd.remove(id)

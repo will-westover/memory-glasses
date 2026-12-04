@@ -87,7 +87,7 @@ struct AddPhotosSheet: View {
         problem = nil
 
         do {
-            estimate = try await API.current.get("/moments/\(recordingId)/reprocess-estimate?frames_per_minute=\(Int(rate))")
+            estimate = try await API.current.reprocessEstimate(recordingId, framesPerMinute: rate)
         } catch {
             problem = error.localizedDescription
         }
@@ -97,9 +97,7 @@ struct AddPhotosSheet: View {
 
     private func reprocess() async {
         do {
-            let started: UploadID = try await API.current.send(
-                "/moments/\(recordingId)/reprocess", method: "POST", body: FrameRate(framesPerMinute: rate)
-            )
+            let started = try await API.current.reprocess(recordingId, framesPerMinute: rate)
             progressMessage = "Starting…"
             await watchReprocess(started.id)
         } catch {
@@ -111,7 +109,7 @@ struct AddPhotosSheet: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(3))
 
-            guard let uploads: [UploadStatus] = try? await API.current.get("/uploads"),
+            guard let uploads = try? await API.current.uploads(),
                   let upload = uploads.first(where: { $0.id == id }) else { continue }
 
             switch upload.status {

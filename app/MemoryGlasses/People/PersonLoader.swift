@@ -21,7 +21,7 @@ struct PersonLoader: View {
 
     private func load() async {
         do {
-            person = try await API.current.get("/people/\(id)")
+            person = try await API.current.person(id)
             problem = nil
         } catch {
             problem = error.localizedDescription

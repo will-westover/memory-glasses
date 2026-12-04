@@ -111,7 +111,7 @@ struct ChatView: View {
     }
 
     private func loadSuggestions() async {
-        if let loaded: Suggestions = try? await API.current.get("/suggestions"), !loaded.questions.isEmpty {
+        if let loaded = try? await API.current.suggestions(), !loaded.questions.isEmpty {
             suggestions = loaded.questions
         } else {
             suggestions = fallbackSuggestions

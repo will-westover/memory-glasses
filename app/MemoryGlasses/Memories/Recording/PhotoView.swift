@@ -153,7 +153,7 @@ struct PhotoView: View {
 
     private func load() async {
         do {
-            let loaded: RecordingDetail = try await API.current.get("/moments/\(fact.momentId)")
+            let loaded = try await API.current.recording(fact.momentId)
 
             index = startIndex(in: loaded.frames)
             detail = loaded

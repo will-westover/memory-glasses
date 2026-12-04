@@ -34,7 +34,17 @@ struct FrameImage: View {
     private var wanted: String? {
         guard let path else { return nil }
 
-        return small && path.hasPrefix("/images/") ? path + "?size=small" : path
+        return small && path.hasPrefix("/images/") ? Self.smallKey(path) : path
+    }
+
+    private static func smallKey(_ path: String) -> String {
+        path + "?size=small"
+    }
+
+    private static func fetch(_ key: String, of path: String) async -> Data? {
+        let query = key == path ? [:] : ["size": "small"]
+
+        return try? await API.current.download(path, query: query)
     }
 
     private func load() async {
@@ -54,18 +64,18 @@ struct FrameImage: View {
         }
 
         if !small, path.hasPrefix("/images/"), image == nil {
-            let preview = path + "?size=small"
+            let preview = Self.smallKey(path)
             var quick = Self.cache.object(forKey: preview as NSString)
 
-            if quick == nil, let data = try? await API.current.download(preview) {
+            if quick == nil, let data = await Self.fetch(preview, of: path) {
                 quick = UIImage(data: data)
             }
 
             if let quick, image == nil { image = quick }
         }
 
-        let fetched = try? await API.current.download(wanted)
-        let data = fetched != nil || wanted == path ? fetched : try? await API.current.download(path)
+        let fetched = await Self.fetch(wanted, of: path)
+        let data = fetched != nil || wanted == path ? fetched : await Self.fetch(path, of: path)
 
         guard let data, let loaded = UIImage(data: data) else {
             if !Task.isCancelled { failed = true }
