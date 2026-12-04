@@ -1,5 +1,7 @@
 """GPS places, places, rooms and visits."""
 
+from datetime import datetime
+
 import psycopg
 
 from server.db.recordings import FIRST_LOCATION_JOIN
@@ -39,15 +41,20 @@ def recording_place(conn: psycopg.Connection, recording_id: str) -> dict | None:
     return {"id": row[0], "name": row[1], "in_map": row[2]} if row else None
 
 
-def located_recordings(conn: psycopg.Connection) -> list[dict]:
-    """Return every recording that has a location, newest first, with where it started and its place if known."""
+def located_recordings(
+    conn: psycopg.Connection, unplaced: bool = False, before: datetime | None = None, limit: int | None = None
+) -> list[dict]:
+    """Return the recordings that have a location, newest first, with where they started and their place if known."""
     rows = conn.execute(
         "select s.id, s.source, s.started_at, s.duration_seconds, l.lat, l.lon, p.id, p.name"
         f"  from recording s{FIRST_LOCATION_JOIN}"
         "  left join lateral (select place_id from visit where visit.recording_id = s.id order by start_at limit 1) g"
         "    on true"
         "  left join place p on p.id = g.place_id"
-        " where l.lat is not null order by s.started_at desc"
+        " where l.lat is not null and (not %(unplaced)s or p.id is null)"
+        "   and (%(before)s::timestamptz is null or s.started_at < %(before)s::timestamptz)"
+        " order by s.started_at desc limit %(limit)s",
+        {"unplaced": unplaced, "before": before, "limit": limit},
     )
 
     return [

@@ -1,7 +1,10 @@
 """Places, the rooms inside them, and the world map."""
 
+import math
+from datetime import datetime
+
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from server import db
@@ -16,6 +19,10 @@ from server.api.shared import NewName, connection, frame_json, image_url, redire
 router = APIRouter()
 
 
+SPOT_METRES = 0.25
+SPOT_TURNS = 8
+
+
 @router.get("/places")
 def list_places(
     lat: float | None = None, lon: float | None = None, conn: psycopg.Connection = Depends(connection)
@@ -25,16 +32,45 @@ def list_places(
 
 
 @router.get("/world")
-def world(conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return every place and every recording that has a location, to show on a map."""
-    covers = db.covers(conn)
+def world(
+    before: datetime | None = None,
+    limit: int | None = Query(None, ge=1, le=500),
+    conn: psycopg.Connection = Depends(connection),
+) -> dict:
+    """Return every place and the recordings with a location: all of them, or with `limit` a page of those at no place."""
+    located = db.located_recordings(conn, unplaced=limit is not None, before=before, limit=limit)
+    covers = db.covers(conn, [recording["id"] for recording in located])
 
     return {
         "places": [place for place in db.list_places(conn) if place["lat"] is not None],
-        "moments": [
-            {**recording, "cover": image_url(covers.get(recording["id"]))} for recording in db.located_recordings(conn)
-        ],
+        "moments": [{**recording, "cover": image_url(covers.get(recording["id"]))} for recording in located],
     }
+
+
+def one_per_spot(recordings: list[dict]) -> list[dict]:
+    """Keep the first photo taken from each spot facing each way, so a busy place draws one marker per view."""
+    seen = set()
+    kept = []
+
+    for recording in recordings:
+        frames = []
+
+        for frame in recording["frames"]:
+            pose = frame["position"]
+
+            if pose is None:
+                continue
+
+            turn = round(pose["yaw"] / (2 * math.pi / SPOT_TURNS)) % SPOT_TURNS
+            spot = (round(pose["x"] / SPOT_METRES), round(pose["z"] / SPOT_METRES), turn)
+
+            if spot not in seen:
+                seen.add(spot)
+                frames.append(frame)
+
+        kept.append({**recording, "frames": frames})
+
+    return kept
 
 
 @router.get("/places/{place_id}")
@@ -49,8 +85,8 @@ def place_detail(place_id: int, conn: psycopg.Connection = Depends(connection)) 
 
 
 @router.get("/places/{place_id}/scene")
-def place_scene(place_id: int, conn: psycopg.Connection = Depends(connection)) -> dict:
-    """Return every recording that shares a place's map, with its path and frames, in the map's coordinates."""
+def place_scene(place_id: int, spread: bool = False, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Return every recording that shares a place's map, with its path and frames (newest per view with `spread`)."""
     recordings = []
     mesh_recording = None
 
@@ -73,7 +109,11 @@ def place_scene(place_id: int, conn: psycopg.Connection = Depends(connection)) -
         if mesh_recording is None and storage.exists(MOMENTS_DIR / recording_id / "mesh.obj"):
             mesh_recording = recording_id
 
-    return {"id": place_id, "mesh_moment": mesh_recording, "moments": recordings}
+    return {
+        "id": place_id,
+        "mesh_moment": mesh_recording,
+        "moments": one_per_spot(recordings) if spread else recordings,
+    }
 
 
 @router.get("/places/{place_id}/map")

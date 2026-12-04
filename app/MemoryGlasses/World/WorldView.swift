@@ -21,7 +21,7 @@ struct WorldView: View {
 
     @ViewBuilder
     private func content(_ world: World) -> some View {
-        if world.moments.isEmpty {
+        if store.isEmpty {
             ContentUnavailableView("Nowhere yet", systemImage: "map",
                                    description: Text("Recordings with a location appear here."))
         } else {
@@ -48,15 +48,24 @@ struct WorldView: View {
                     }
                 }
 
-                Section {
-                    ForEach(store.unplaced) { recording in
-                        NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {
-                            Label(recording.startedAt.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
-                                  systemImage: sourceIcon(recording.source).symbol)
+                if !store.unplaced.isEmpty {
+                    Section {
+                        ForEach(store.unplaced) { recording in
+                            NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {
+                                Label(recording.startedAt.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
+                                      systemImage: sourceIcon(recording.source).symbol)
+                            }
                         }
+
+                        if store.more {
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .listRowSeparator(.hidden)
+                                .task(id: store.unplaced.count) { await store.loadMore() }
+                        }
+                    } header: {
+                        SectionTitle("Other recordings").textCase(nil)
                     }
-                } header: {
-                    SectionTitle("Other recordings").textCase(nil)
                 }
             }
             .listStyle(.plain)
@@ -90,7 +99,7 @@ struct WorldView: View {
                 }
             }
 
-            ForEach(store.unplaced) { recording in
+            ForEach(store.pinned) { recording in
                 Annotation("", coordinate: CLLocationCoordinate2D(latitude: recording.lat, longitude: recording.lon)) {
                     Button { selectedRecording = RecordingRoute(id: recording.id, startedAt: recording.startedAt) } label: {
                         FrameImage(path: recording.cover, small: true)

@@ -1,12 +1,15 @@
 import CoreLocation
 
 extension API {
-    func world() async throws -> World {
-        try await get("/world")
+    func world(before: Date? = nil, limit: Int) async throws -> World {
+        var query = ["limit": "\(limit)"]
+        query["before"] = before.map(API.timestamp)
+
+        return try await get("/world", query: query)
     }
 
     func placeScene(_ id: Int) async throws -> PlaceScene {
-        try await get("/places/\(id)/scene")
+        try await get("/places/\(id)/scene", query: ["spread": "true"])
     }
 
     func places(near location: CLLocation?) async throws -> [Place] {
