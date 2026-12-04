@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct MemoryGlassesApp: App {
     init() {
-        URLCache.shared = URLCache(memoryCapacity: 32 << 20, diskCapacity: 512 << 20)
+        URLCache.shared = URLCache(memoryCapacity: 4 << 20, diskCapacity: 0)
         GlassesLink.shared.start()
     }
 
