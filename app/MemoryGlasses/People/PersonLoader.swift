@@ -6,7 +6,7 @@ struct PersonLoader: View {
     @State private var person: Loadable<Person> = .loading
 
     var body: some View {
-        LoadView(person, retry: load) { PersonView(person: $0, others: []) }
+        LoadView(person, retry: load) { PersonView(person: $0) }
             .task { if person.value == nil { await load() } }
     }
 

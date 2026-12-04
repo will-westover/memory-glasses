@@ -2,9 +2,9 @@ import SwiftUI
 
 struct PersonView: View {
     let person: Person
-    let others: [Person]
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PeopleStore.self) private var people
 
     @State private var name = ""
     @State private var savedName: String?
@@ -42,7 +42,7 @@ struct PersonView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if !others.isEmpty {
+                    if !people.others(than: person).isEmpty {
                         Button { merging = true } label: { Label("Merge with…", systemImage: "person.2") }
                     }
 
@@ -58,9 +58,10 @@ struct PersonView: View {
         }
         .onAppear { if savedName == nil { name = person.name ?? ""; savedName = name } }
         .task { await load() }
+        .task { await people.appear() }
         .onChange(of: editingName) { _, editing in if !editing { Task { await save() } } }
         .sheet(isPresented: $merging) {
-            MergePicker(person: person, others: others) { other in Task { await merge(into: other) } }
+            MergePicker(person: person) { other in Task { await merge(into: other) } }
         }
         .sheet(isPresented: $asking) {
             ChatSheet(question: isMe ? "What have I been doing lately?" : "What do I know about \(shownName)?")
@@ -117,6 +118,7 @@ struct PersonView: View {
             try await API.current.name(person: person.id, trimmed.isEmpty ? nil : trimmed)
             savedName = trimmed
             status = "Saved"
+            await people.load()
         } catch {
             status = error.localizedDescription
         }
@@ -128,6 +130,7 @@ struct PersonView: View {
 
         do {
             try await API.current.merge(person: person.id, into: other.id)
+            await people.load()
             dismiss()
         } catch {
             status = error.localizedDescription
@@ -140,6 +143,7 @@ struct PersonView: View {
 
         do {
             try await API.current.forget(person: person.id)
+            await people.load()
             dismiss()
         } catch {
             status = error.localizedDescription

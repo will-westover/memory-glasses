@@ -3,59 +3,24 @@ import SwiftUI
 struct MemoriesView: View {
     @Environment(Router.self) private var router
 
-    @State private var recordings: [RecordingSummary] = []
+    @State private var store = MemoriesStore()
     @State private var query = ""
-    @State private var results: [Fact] = []
-    @State private var searching = false
-    @State private var uploads: [UploadStatus] = []
-    @State private var problem: String?
-    @State private var loaded = false
     @State private var showingRecorder = false
-    @State private var more = false
-    @State private var loadingMore = false
 
     var body: some View {
         @Bindable var router = router
 
         NavigationStack(path: $router.memoriesPath) {
             Group {
-                if let problem {
-                    ServerProblem(message: problem, retry: load)
-                } else if !query.isEmpty {
-                    MemoriesSearch(query: query, results: results, recordings: recordings, searching: searching)
-                } else if !loaded {
-                    PlaceholderRows()
-                } else if recordings.isEmpty {
-                    ContentUnavailableView("Nothing recorded yet", systemImage: "clock")
+                if !query.isEmpty {
+                    MemoriesSearch(query: query, results: store.results, recordings: store.recordings.value ?? [],
+                                   searching: store.searching)
                 } else {
-                    List {
-                        if !active.isEmpty {
-                            Section {
-                                ForEach(active) { upload in UploadRow(upload: upload) { await retry(upload) } }
-                            }
-                        }
-
-                        let byDay = Dictionary(grouping: recordings) { Calendar.current.startOfDay(for: $0.startedAt) }
-
-                        ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
-                            Section {
-                                GroupHeader(day.formatted(.dateTime.weekday(.wide).month().day()))
-
-                                ForEach(byDay[day] ?? []) { recording in
-                                    NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {
-                                        RecordingRow(recording: recording)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.plain)
-                    .refreshable { await load() }
-                    .safeAreaInset(edge: .bottom) {
-                        if more {
-                            ProgressView()
-                                .padding()
-                                .task(id: recordings.count) { await loadMore() }
+                    LoadView(store.recordings, retry: store.load, placeholder: { PlaceholderRows() }) { recordings in
+                        if recordings.isEmpty && store.active.isEmpty {
+                            ContentUnavailableView("Nothing recorded yet", systemImage: "clock")
+                        } else {
+                            list(recordings)
                         }
                     }
                 }
@@ -74,114 +39,50 @@ struct MemoriesView: View {
                         .accessibilityLabel("Record")
                 }
             }
-            .fullScreenCover(isPresented: $showingRecorder, onDismiss: { Task { await refreshTop() } }) { RecordView() }
+            .fullScreenCover(isPresented: $showingRecorder, onDismiss: { Task { await store.refreshTop() } }) { RecordView() }
             .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0) }
-            .task { loaded ? await refreshTop() : await load() }
-            .task(id: active.map { "\($0.id) \($0.status)" }) { await watchUploads() }
-            .task(id: query) { await search() }
+            .task { await store.appear() }
+            .task(id: store.active.map { "\($0.id) \($0.status)" }) { await store.watchUploads() }
+            .task(id: query) {
+                guard await settled(query) else { return }
+
+                await store.search(query)
+            }
         }
     }
 
-    private func search() async {
-        let text = query.trimmingCharacters(in: .whitespaces)
-
-        guard !text.isEmpty else {
-            results = []
-            return
-        }
-
-        try? await Task.sleep(for: .milliseconds(350))
-
-        guard !Task.isCancelled else { return }
-
-        searching = true
-        let found = try? await API.current.search(text)
-
-        if !Task.isCancelled {
-            results = found?.results ?? []
-            searching = false
-        }
-    }
-
-    private var active: [UploadStatus] {
-        uploads.filter { upload in
-            let stalled = upload.status == "uploading" && upload.receivedAt < .now.addingTimeInterval(-3600)
-
-            return upload.status != "ready" && !stalled && upload.receivedAt > .now.addingTimeInterval(-24 * 3600)
-        }
-    }
-
-    private func retry(_ upload: UploadStatus) async {
-        try? await API.current.retryUpload(upload.id)
-
-        if let fresh = try? await API.current.uploads() {
-            uploads = fresh
-        }
-    }
-
-    private func watchUploads() async {
-        while !Task.isCancelled && active.contains(where: { $0.status != "failed" }) {
-            try? await Task.sleep(for: .seconds(4))
-
-            guard !Task.isCancelled, let fresh = try? await API.current.uploads() else { continue }
-
-            let finished = fresh.contains { upload in
-                upload.status == "ready" && uploads.contains { $0.id == upload.id && $0.status != "ready" }
+    private func list(_ recordings: [RecordingSummary]) -> some View {
+        List {
+            if !store.active.isEmpty {
+                Section {
+                    ForEach(store.active) { upload in
+                        UploadRow(upload: upload) { try? await store.retry(upload) }
+                    }
+                }
             }
 
-            if finished, let first = try? await page(before: nil) {
-                merge(first)
+            let byDay = Dictionary(grouping: recordings) { Calendar.current.startOfDay(for: $0.startedAt) }
+
+            ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
+                Section {
+                    GroupHeader(day.formatted(.dateTime.weekday(.wide).month().day()))
+
+                    ForEach(byDay[day] ?? []) { recording in
+                        NavigationLink(value: RecordingRoute(id: recording.id, startedAt: recording.startedAt)) {
+                            RecordingRow(recording: recording)
+                        }
+                    }
+                }
             }
-
-            uploads = fresh
         }
-    }
-
-    private func page(before: Date?) async throws -> [RecordingSummary] {
-        try await API.current.recordings(before: before)
-    }
-
-    private func load() async {
-        do {
-            async let fetchedUploads = try? API.current.uploads()
-            let first = try await page(before: nil)
-            recordings = first
-            more = !first.isEmpty
-            uploads = await fetchedUploads ?? uploads
-            problem = nil
-        } catch {
-            if recordings.isEmpty { problem = error.localizedDescription }
+        .listStyle(.plain)
+        .refreshable { await store.load() }
+        .safeAreaInset(edge: .bottom) {
+            if store.more {
+                ProgressView()
+                    .padding()
+                    .task(id: recordings.count) { await store.loadMore() }
+            }
         }
-
-        loaded = true
-    }
-
-    private func refreshTop() async {
-        async let fetchedUploads = try? API.current.uploads()
-
-        if let first = try? await page(before: nil) {
-            merge(first)
-        }
-
-        uploads = await fetchedUploads ?? uploads
-    }
-
-    private func merge(_ first: [RecordingSummary]) {
-        let older = recordings.filter { kept in !first.contains { $0.id == kept.id } }
-
-        recordings = (first + older).sorted { $0.startedAt > $1.startedAt }
-    }
-
-    private func loadMore() async {
-        guard more, !loadingMore, let oldest = recordings.last?.startedAt else { return }
-
-        loadingMore = true
-        defer { loadingMore = false }
-
-        guard let next = try? await page(before: oldest.addingTimeInterval(1)) else { return }
-
-        let fresh = next.filter { found in !recordings.contains { $0.id == found.id } }
-        recordings += fresh
-        more = !fresh.isEmpty
     }
 }

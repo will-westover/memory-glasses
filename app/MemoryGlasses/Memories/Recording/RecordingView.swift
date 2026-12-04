@@ -4,37 +4,31 @@ struct RecordingView: View {
     let route: RecordingRoute
 
     @Environment(Router.self) private var router
+    @Environment(PeopleStore.self) private var people
 
-    @State private var detail: RecordingDetail?
-    @State private var problem: String?
+    @State private var model: RecordingModel
     @State private var addingPhotos = false
-    @State private var index = 0
-    @State private var indexFromPlayback: Int?
-    @State private var playback = RecordingPlayback()
     @State private var asking: FrameContext?
     @State private var inspecting: Frame?
-    @State private var path: [[Double]] = []
     @State private var showingRoom = false
-    @State private var people: [Person] = []
+
+    init(route: RecordingRoute) {
+        self.route = route
+        _model = State(initialValue: RecordingModel(route: route))
+    }
 
     var body: some View {
-        Group {
-            if let detail {
-                ScrollViewReader { scroller in
-                    ScrollView {
-                        content(detail)
-                            .padding(.vertical, 12)
-                    }
-                    .onChange(of: router.focusChangeCount) { applyFocus(scroller) }
-                    .onAppear { applyFocus(scroller) }
-                    .onChange(of: spokenLine(detail)) { _, line in
-                        if let line { withAnimation(.easeInOut) { scroller.scrollTo("line-\(line)", anchor: .center) } }
-                    }
+        LoadView(model.detail, retry: model.load) { detail in
+            ScrollViewReader { scroller in
+                ScrollView {
+                    content(detail)
+                        .padding(.vertical, 12)
                 }
-            } else if let problem {
-                ServerProblem(message: problem, retry: load)
-            } else {
-                ProgressView()
+                .onChange(of: router.focusChangeCount) { applyFocus(scroller) }
+                .onAppear { applyFocus(scroller) }
+                .onChange(of: model.spokenLine(detail)) { _, line in
+                    if let line { withAnimation(.easeInOut) { scroller.scrollTo("line-\(line)", anchor: .center) } }
+                }
             }
         }
         .safeAreaInset(edge: .top) {
@@ -43,54 +37,44 @@ struct RecordingView: View {
         .navigationTitle(route.startedAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let detail, detail.hasMesh || detail.hasVideo {
+            if let detail = model.detail.value, detail.hasMesh || detail.hasVideo {
                 ToolbarItem(placement: .topBarTrailing) {
                     RecordingMenu(hasMesh: detail.hasMesh, hasVideo: detail.hasVideo,
-                                   showRoom: { showingRoom = true },
-                                   addPhotos: { addingPhotos = true })
+                                  showRoom: { showingRoom = true },
+                                  addPhotos: { addingPhotos = true })
                 }
             }
         }
         .sheet(isPresented: $addingPhotos) {
-            if let detail {
+            if let detail = model.detail.value {
                 AddPhotosSheet(recordingId: route.id, currentRate: detail.framesPerMinute ?? 30) {
                     addingPhotos = false
-                    await load()
+                    await model.load()
                 }
             }
         }
-        .task { await load() }
-        .onDisappear { playback.stop() }
-        .onChange(of: playback.seconds) { follow(playback.seconds) }
-        .onChange(of: index) { seekToPhoto() }
+        .task { await model.load() }
+        .task { await people.appear() }
+        .onDisappear { model.playback.stop() }
+        .onChange(of: model.playback.seconds) { model.follow(model.playback.seconds) }
+        .onChange(of: model.index) { model.seekToPhoto() }
         .sheet(item: $asking) { ChatSheet(context: $0) }
         .sheet(item: $inspecting) { PhotoContents(frame: $0) }
         .fullScreenCover(isPresented: $showingRoom) {
-            RoomView(recordingId: route.id, frames: detail?.frames ?? [], path: path) { picked in index = picked }
+            RoomView(recordingId: route.id, frames: model.detail.value?.frames ?? [], path: model.path) { model.index = $0 }
         }
     }
 
     private func content(_ detail: RecordingDetail) -> some View {
-        let activities = detail.activities ?? []
+        let activity = model.activity(at: model.currentOffset(detail, focused: focused))
 
         return VStack(alignment: .leading, spacing: 28) {
             RecordingHeader(startedAt: route.startedAt, title: detail.title, place: detail.place?.name,
-                         length: length(detail, activities))
+                            length: model.length(detail))
                 .padding(.horizontal, Theme.gutter)
 
             VStack(alignment: .leading, spacing: 14) {
-                if detail.hasVideo {
-                    RecordingPlayer(playback: playback)
-
-                    if !detail.frames.isEmpty {
-                        Filmstrip(frames: detail.frames, index: $index, markers: markers(detail), range: focusRange,
-                                  ticks: ticks(activities, in: detail.frames),
-                                  inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })
-                    }
-                } else if !detail.frames.isEmpty {
-                    PhotoPager(frames: detail.frames, index: $index, markers: markers(detail), range: focusRange,
-                               ticks: ticks(activities, in: detail.frames))
-                }
+                photos(detail)
 
                 if let focused, focused.isSpeech {
                     QuoteCard(fact: focused)
@@ -98,7 +82,7 @@ struct RecordingView: View {
                 }
 
                 Group {
-                    if let activity = activityAt(currentOffset(detail), in: activities) {
+                    if let activity {
                         ActivitySummary(activity: activity)
                     } else if let overview = detail.overview {
                         Text(overview)
@@ -106,87 +90,40 @@ struct RecordingView: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .animation(.easeInOut(duration: 0.35), value: activityAt(currentOffset(detail), in: activities)?.id)
+                .animation(.easeInOut(duration: 0.35), value: activity?.id)
             }
 
             if !detail.transcript.isEmpty {
-                TranscriptSection(lines: detail.transcript.sentences, playing: playback.playing,
-                                  toggle: detail.hasVideo ? { togglePlaying(detail.transcript.sentences) } : nil,
+                TranscriptSection(lines: detail.transcript.sentences, playing: model.playback.playing,
+                                  toggle: detail.hasVideo ? { model.togglePlaying(detail.transcript.sentences) } : nil,
                                   lineRow: { lineRow($0, hasVideo: detail.hasVideo) })
                     .padding(.horizontal, Theme.gutter)
             }
         }
     }
 
+    @ViewBuilder
+    private func photos(_ detail: RecordingDetail) -> some View {
+        if detail.hasVideo {
+            RecordingPlayer(playback: model.playback)
+
+            if !detail.frames.isEmpty {
+                Filmstrip(frames: detail.frames, index: $model.index, markers: markers(detail), range: focusRange,
+                          ticks: model.ticks(in: detail.frames),
+                          inspect: { inspecting = $0 }, ask: { asking = FrameContext($0) })
+            }
+        } else if !detail.frames.isEmpty {
+            PhotoPager(frames: detail.frames, index: $model.index, markers: markers(detail), range: focusRange,
+                       ticks: model.ticks(in: detail.frames))
+        }
+    }
+
     private func lineRow(_ line: SpokenLine, hasVideo: Bool) -> SpokenLineRow {
-        SpokenLineRow(line: line, spoken: isFocusedLine(line), now: playback.playing ? playback.seconds : nil, people: people,
-                      play: hasVideo ? { playback.seek($0, play: true) } : nil,
-                      nameSpeaker: { await nameSpeaker(of: line, $0) })
-    }
+        let playback = model.playback
 
-    private func spokenLine(_ detail: RecordingDetail) -> Double? {
-        guard playback.playing else { return nil }
-
-        return detail.transcript.sentences.last { $0.start <= playback.seconds && playback.seconds < $0.end + 1 }?.start
-    }
-
-    private func togglePlaying(_ lines: [SpokenLine]) {
-        if playback.playing {
-            playback.stop()
-            return
-        }
-
-        let inside = lines.contains { playback.seconds >= $0.start - 0.5 && playback.seconds < $0.end }
-        let next = lines.first { $0.start >= playback.seconds }
-
-        if inside {
-            playback.play()
-        } else {
-            playback.seek(next?.start ?? lines.first?.start ?? 0, play: true)
-        }
-    }
-
-    private func activityAt(_ offset: Double, in activities: [Activity]) -> Activity? {
-        let covering = activities.filter { $0.start - 0.5 <= offset && offset <= $0.end + 0.5 }
-
-        return covering.min { $0.end - $0.start < $1.end - $1.start }
-            ?? activities.last { $0.start <= offset } ?? activities.first
-    }
-
-    private func follow(_ seconds: Double) {
-        guard let detail, let position = detail.frames.nearest(to: seconds), position != index else { return }
-
-        indexFromPlayback = position
-        index = position
-    }
-
-    private func seekToPhoto() {
-        guard index != indexFromPlayback else {
-            indexFromPlayback = nil
-            return
-        }
-
-        indexFromPlayback = nil
-
-        guard let detail, detail.hasVideo, index < detail.frames.count else { return }
-
-        let offset = detail.frames[index].offsetSeconds
-
-        if abs(offset - playback.seconds) > 2 { playback.seek(offset) }
-    }
-
-    private func length(_ detail: RecordingDetail, _ activities: [Activity]) -> Double {
-        max(detail.frames.last?.offsetSeconds ?? 0, detail.transcript.last?.end ?? 0, activities.last?.end ?? 0, playback.duration)
-    }
-
-    private func currentOffset(_ detail: RecordingDetail) -> Double {
-        if !detail.frames.isEmpty { return detail.frames[min(index, detail.frames.count - 1)].offsetSeconds }
-
-        return detail.hasVideo ? playback.seconds : focused?.offsetSeconds ?? 0
-    }
-
-    private func ticks(_ activities: [Activity], in frames: [Frame]) -> Set<Int> {
-        Set(activities.dropFirst().compactMap { activity in frames.firstIndex { $0.offsetSeconds >= activity.start } })
+        return SpokenLineRow(line: line, spoken: isFocusedLine(line), now: playback.playing ? playback.seconds : nil,
+                             play: hasVideo ? { playback.seek($0, play: true) } : nil,
+                             nameSpeaker: { try? await model.nameSpeaker(of: line, $0) })
     }
 
     private var focused: Fact? {
@@ -222,10 +159,10 @@ struct RecordingView: View {
     }
 
     private func applyFocus(_ scroller: ScrollViewProxy) {
-        guard let focused, let detail else { return }
+        guard let focused, let detail = model.detail.value else { return }
 
         if let position = detail.frames.nearest(to: focused.offsetSeconds) {
-            withAnimation(.snappy) { index = position }
+            withAnimation(.snappy) { model.index = position }
         }
 
         if focused.isSpeech, let line = detail.transcript.first(where: isFocusedLine) {
@@ -237,35 +174,6 @@ struct RecordingView: View {
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             withAnimation(.snappy) { scroller.scrollTo(target, anchor: .center) }
-        }
-    }
-
-    private func nameSpeaker(of line: SpokenLine, _ personId: Int?) async {
-        try? await API.current.nameSpeaker(of: line.ids, as: personId)
-        await load()
-    }
-
-    private func load() async {
-        do {
-            async let walked = try? API.current.walkedPath(route.id)
-            async let known = try? API.current.people()
-            let loaded = try await API.current.recording(route.id)
-
-            if let focus = route.focus {
-                index = loaded.frames.nearest(to: focus) ?? 0
-            }
-
-            detail = loaded
-
-            if loaded.hasVideo {
-                await playback.load(route.id, at: loaded.frames.indices.contains(index) ? loaded.frames[index].offsetSeconds : 0)
-            }
-
-            path = await walked?.points ?? []
-            people = await known ?? people
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
         }
     }
 }

@@ -11,6 +11,7 @@ struct MemoryGlassesApp: App {
 
     @State private var store = ChatStore()
     @State private var router = Router()
+    @State private var people = PeopleStore()
     @State private var pairing: Pairing?
 
     var body: some Scene {
@@ -35,6 +36,7 @@ struct MemoryGlassesApp: App {
             .tint(.primary)
             .environment(store)
             .environment(router)
+            .environment(people)
             .onOpenURL { pairing = Pairing(url: $0) }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 if phase == .active {

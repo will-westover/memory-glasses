@@ -2,10 +2,10 @@ import SwiftUI
 
 struct MergePicker: View {
     let person: Person
-    let others: [Person]
     let merge: (Person) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(PeopleStore.self) private var people
 
     @State private var chosen: Person?
 
@@ -33,7 +33,7 @@ struct MergePicker: View {
                     }
                     .padding()
                 } else {
-                    List(others) { other in
+                    List(people.others(than: person)) { other in
                         Button { chosen = other } label: {
                             HStack(spacing: 12) {
                                 FaceImage(path: other.face, size: 40)

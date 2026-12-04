@@ -1,54 +1,27 @@
 import SwiftUI
 
 struct PeopleView: View {
-    @State private var people: [Person] = []
-    @State private var problem: String?
-    @State private var loaded = false
-    @State private var more = false
+    @Environment(PeopleStore.self) private var store
 
     var body: some View {
-        Group {
-            if let problem {
-                ServerProblem(message: problem, retry: load)
-            } else if !loaded {
-                ProgressView()
-            } else if people.isEmpty {
+        LoadView(store.people, retry: store.load) { people in
+            if people.isEmpty {
                 ContentUnavailableView("No people yet", systemImage: "person.crop.circle",
                                        description: Text("People you see appear here."))
             } else {
                 List(people) { person in
                     NavigationLink {
-                        PersonView(person: person, others: people.filter { $0.id != person.id })
+                        PersonView(person: person)
                     } label: {
                         PersonRow(person: person)
                     }
-                    .task { if person.id == people.last?.id { await loadMore() } }
+                    .task { if person.id == people.last?.id { await store.loadMore() } }
                 }
                 .listStyle(.plain)
-                .refreshable { await load() }
+                .refreshable { await store.load() }
             }
         }
         .navigationTitle("People")
-        .task { await load() }
-    }
-
-    private func load() async {
-        do {
-            people = try await API.current.people()
-            more = !people.isEmpty
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
-
-        loaded = true
-    }
-
-    private func loadMore() async {
-        guard more, let next = try? await API.current.people(from: people.count) else { return }
-
-        let fresh = next.filter { found in !people.contains { $0.id == found.id } }
-        people += fresh
-        more = !fresh.isEmpty
+        .task { await store.load() }
     }
 }

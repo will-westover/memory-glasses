@@ -38,11 +38,11 @@ struct SpokenLineRow: View {
     let line: SpokenLine
     let spoken: Bool
     let now: Double?
-    let people: [Person]
     let play: ((Double) -> Void)?
     let nameSpeaker: (Int?) async -> Void
 
     @Environment(Router.self) private var router
+    @Environment(PeopleStore.self) private var people
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -68,7 +68,7 @@ struct SpokenLineRow: View {
         .contextMenu {
             if !line.ids.isEmpty {
                 Menu("Who said this?") {
-                    ForEach(people) { person in
+                    ForEach(people.known) { person in
                         Button(person.label) { Task { await nameSpeaker(person.id) } }
                     }
 

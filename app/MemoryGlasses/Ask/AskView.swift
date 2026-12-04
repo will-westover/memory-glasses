@@ -23,9 +23,7 @@ struct AskView: View {
                     ChatView(id: id, newChat: newChat)
                 }
                 .task(id: search) {
-                    if !search.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
-
-                    guard !Task.isCancelled else { return }
+                    guard await settled(search) else { return }
 
                     await store.search(search)
                 }
