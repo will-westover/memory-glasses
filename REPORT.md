@@ -50,9 +50,11 @@ Yes, in four main ways:
   activities; the question's time window; and the answer.
 - **Tool calling**: the answering agent can search again, read a timeline, follow one thing across recordings, look at
   what was nearby, or add up what was recorded, for up to five rounds.
-- **LLM-as-judge**: a stronger model grades the agent on 136 test questions about my recordings. The agent scores
-  about 85%, against 81% for a plain one-search, one-call baseline, and always says "I don't know" when something
-  wasn't recorded.
+- **LLM-as-judge**: a stronger model grades every answer to 133 test questions about my recordings, each asked
+  twice, against a reference answer and the facts it cited. The agent scores 86%, against 82% for a plain one-search,
+  one-call baseline, and always says "I don't know" when something wasn't recorded. It wins most on the hard kinds:
+  what changed (80% vs 40%), questions across recordings (69% vs 50%) and people (81% vs 69%). Graded twice, the
+  judge agrees with itself 95% of the time, and 96% with a stricter, slower setting.
 
 Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognised by small local models on the server.
 
@@ -67,8 +69,9 @@ Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognised by 
   and tested on real hardware.
 - **The Figma MCP** let me design the system and the data model on a FigJam board before writing code, and keep the
   diagrams in sync as the design changed.
-- **Fast evals as the safety net.** A full run of 272 graded answers takes about 30 seconds, so every change to
-  prompts, search or the data model was measured, and kept only if the score held.
+- **Fast evals as the safety net.** A full run of 532 graded answers (both modes, twice over) takes about a minute
+  and costs under a dollar, so every change to prompts, search or the data model was measured, and kept only if the
+  score held. Two prompt ideas that sounded good were reverted because the numbers got worse.
 - **Parallel agents** for big refactors: one agent per step, each reviewed before the next.
 
 ## What I learned
@@ -83,8 +86,9 @@ Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognised by 
 3. **Measure everything.** Logging every model call's tokens and cost, and having fast evals, turned guesses into
    numbers. Ideas that sounded good, like giving the agent more reasoning, made answers slower without making them better,
    and got reverted.
-4. **Most wrong answers weren't search failures.** Of 81 imperfect answers, 61 had found the right facts but left
-   details out, and only 10 were search misses. Knowing where things fail tells you what to fix.
+4. **Most wrong answers weren't search failures.** Of 63 imperfect answers in the final run, 46 had found the right
+   facts but left details out, 9 came from a photo described wrongly, and only 8 were search misses. Knowing where
+   things fail tells you what to fix.
 
 ## Failover, scaling, performance, authentication and concurrency
 
