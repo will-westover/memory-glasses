@@ -173,8 +173,9 @@ END = ("string", f"End of the stretch. {ISO_TIME}")
 TOOLS = [
     Tool(
         "search",
-        "Find facts by what they are about, best matches first. With no times it looks in the time the question "
-        "names, if any, and then everywhere.",
+        "Find facts by what they are about, best matches first. It always returns its closest matches, relevant or "
+        "not. With no times it searches the time the question names, and looks everywhere only if nothing is there. "
+        "If the matches are off, try other words or a wider time.",
         {
             "query": ("string", "What to look for, in a few plain words"),
             "start": (["string", "null"], f"Only facts at or after this time. {ISO_TIME}"),
