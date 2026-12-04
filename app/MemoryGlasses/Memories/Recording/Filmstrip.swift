@@ -17,8 +17,7 @@ struct Filmstrip: View {
                         Thumbnail(path: frames[position].image, width: 56, height: 42)
                             .overlay {
                                 RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
-                                    .stroke(inRange(position) ? Theme.cited : Color.primary,
-                                            lineWidth: position == index ? 2.5 : inRange(position) ? 2 : 0)
+                                    .stroke(Color.primary, lineWidth: position == index ? 2.5 : 0)
                             }
                             .overlay(alignment: .topLeading) {
                                 if markers[position] != nil {

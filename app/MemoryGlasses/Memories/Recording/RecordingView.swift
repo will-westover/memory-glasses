@@ -39,7 +39,6 @@ struct RecordingView: View {
         .navigationBarBackButtonHidden(router.trail != nil)
         .navigationTitle(route.startedAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(router.trail != nil)
         .toolbar {
             if let detail = model.detail.value, detail.hasMesh || detail.hasVideo {
                 ToolbarItem(placement: .topBarTrailing) {
