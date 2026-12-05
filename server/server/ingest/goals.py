@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from server import db
 from server.ingest.activities import ask
+from server.shared.config import GOAL_MODEL
 from server.ingest.facts import recording_place_name
 from server.ingest.scenes import group_passages
 
@@ -28,8 +29,10 @@ otherwise. Leave it open only when nothing points either way.
 
 For each moment, write a short note to the wearer, calling them "you": what was seen or said there, in concrete
 words, and what the goal asks of them there, such as a reminder or a better way to do or say it. Don't just repeat
-the goal. Include a moment only where what is given shows the goal applies, not where it only might. Use only what is
-given, never mention the numbers, and return no moments for a goal this recording has nothing to do with."""
+the goal. Include a moment only where what is given shows the goal comes into play for the wearer: where it asks
+something of them there, or where they kept to it or broke it in a way worth knowing. A goal to avoid something comes
+into play only where that thing happened or nearly did. Use only what is given, never mention the numbers, and return
+no moments for a goal this recording has nothing to do with."""
 
 
 class GoalMoment(BaseModel):
@@ -37,8 +40,9 @@ class GoalMoment(BaseModel):
     entries: list[int] = Field(description="The numbers of the timeline entries where it mattered")
     evidence: str = Field(description="What was seen or said that shows whether the goal was kept, or nothing")
     kept: bool | None = Field(
-        description="True if what was seen or said suggests the wearer did what the goal asks, false if it suggests"
-        " they did not, null if the goal only asks to be reminded or nothing points either way"
+        description="True if the evidence suggests the wearer did what the goal asks, including what it asks for being"
+        " right there; false if it suggests they did not; null if the goal only asks to be reminded or the evidence"
+        " points neither way"
     )
     note: str = Field(description="One or two sentences to the wearer")
 
@@ -121,7 +125,7 @@ def check_goals(conn, recording_id: str, goal_ids: list[int] | None = None) -> i
     if entries:
         _, lat, lon = db.recording_start_and_location(conn, recording_id)
         place = recording_place_name(conn, recording_id, lat, lon)
-        found = ask(INSTRUCTIONS, goal_text(goals, place, entries), GoalMoments, "goals", conn, "medium")
+        found = ask(INSTRUCTIONS, goal_text(goals, place, entries), GoalMoments, "goals", conn, "medium", GOAL_MODEL)
         rows = moment_rows(goals, entries, found.moments if found else [])
 
     db.save_goal_moments(conn, recording_id, [goal["id"] for goal in goals], rows)

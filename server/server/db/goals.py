@@ -11,7 +11,7 @@ def goals(conn: psycopg.Connection, goal_ids: list[int] | None = None) -> list[d
         "       max(m.start_at)"
         "  from goal g left join goal_moment m on m.goal_id = g.id"
         " where %(ids)s::bigint[] is null or g.id = any(%(ids)s::bigint[])"
-        " group by g.id order by g.created_at desc",
+        " group by g.id order by g.created_at desc, g.id desc",
         {"ids": goal_ids},
     )
 

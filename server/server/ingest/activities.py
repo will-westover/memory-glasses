@@ -72,17 +72,17 @@ def passage_lines(passages: list[list[dict]]) -> str:
     )
 
 
-def ask(instructions: str, text: str, answer_type, step: str, conn, effort: str = "low"):
+def ask(instructions: str, text: str, answer_type, step: str, conn, effort: str = "low", model: str = SUMMARY_MODEL):
     """Make one text-only structured call and log its cost."""
-    llm.require_price(SUMMARY_MODEL)
+    llm.require_price(model)
     response = llm.client().responses.parse(
-        model=SUMMARY_MODEL,
+        model=model,
         instructions=instructions,
         input=text,
         text_format=answer_type,
         reasoning={"effort": effort},
     )
-    llm.log_cost(conn, step, SUMMARY_MODEL, response.usage)
+    llm.log_cost(conn, step, model, response.usage)
 
     return response.output_parsed
 
