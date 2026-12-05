@@ -1,5 +1,5 @@
-"""Everything a recording goes through after its captions, in order: scenes and things, spots, links, changes (here
-and in later recordings), overview, activities and conversations, the day, its facts, and last its goals.
+"""Everything a recording goes through after its captions, in order: scenes and things, spots, goals, links, changes
+(here and in later recordings), overview, activities and conversations, the day, and last its facts.
 
 uv run python -m server.ingest.after_captions <recording id>...
 uv run python -m server.ingest.after_captions <recording id> --scenes
@@ -37,6 +37,9 @@ def build_after_captions(conn, recording_id: str) -> dict[str, int]:
     find_spots(conn, recording_id)
     conn.commit()
 
+    check_goals(conn, recording_id)
+    conn.commit()
+
     for step in (link_things, write_changes, update_later_recordings, write_overview):
         step(conn, recording_id)
         conn.commit()
@@ -48,13 +51,7 @@ def build_after_captions(conn, recording_id: str) -> dict[str, int]:
         write_day(conn, day)
         conn.commit()
 
-    counts = project_facts(conn, recording_id, frame_vectors)
-    conn.commit()
-
-    check_goals(conn, recording_id)
-    conn.commit()
-
-    return counts
+    return project_facts(conn, recording_id, frame_vectors)
 
 
 def rewrite_narratives(conn, recording_id: str) -> int:

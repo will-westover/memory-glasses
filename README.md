@@ -93,9 +93,10 @@ changes → overview → activities, conversations and the day → facts, projec
     pointing at its photos and event, and one per day pointing at its day event; a thing's fact says the room it was
     seen from ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and
     project again; only text that changed is embedded again.
-12. One text call finds where each goal mattered in the recording, from its scenes and what was said, and whether it
-    was kept: [ingest/goals.py](server/server/ingest/goals.py). A new or reworded goal is checked over every recording
-    in the background.
+12. Goals are checked as soon as the scenes exist, before linking: one text call finds where each goal mattered, from
+    the scenes, the things seen in them and what was said, and whether it was kept
+    ([ingest/goals.py](server/server/ingest/goals.py)). A new or reworded goal is checked over every recording in the
+    background.
 
 A recording made in the app skips steps 1 to 5: it stays on the phone until it has uploaded straight to storage
 ([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
