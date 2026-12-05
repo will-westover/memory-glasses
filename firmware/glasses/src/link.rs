@@ -8,7 +8,7 @@ use esp32_nimble::utilities::mutex::Mutex;
 use esp32_nimble::utilities::BleUuid;
 use esp32_nimble::{BLEAdvertisementData, BLECharacteristic, BLEDevice, NimbleProperties};
 use esp_idf_svc::sys;
-use protocol::{auth, frame, read_u32_le, update};
+use protocol::{auth, frame, nudge, read_u32_le, update};
 
 use crate::update::run_updates;
 
@@ -19,6 +19,7 @@ fn uuid(text: &str) -> BleUuid {
 pub enum PhoneMessage {
     Settings(Vec<u8>),
     Ack(u32),
+    Nudge(Vec<String>),
 }
 
 pub struct Link {
@@ -109,6 +110,13 @@ impl Link {
         service.lock().create_characteristic(uuid(protocol::SETTINGS_UUID), NimbleProperties::WRITE).lock().on_write(move |args| {
             if settings_trusted.load(Ordering::SeqCst) {
                 let _ = settings_sender.send(PhoneMessage::Settings(args.recv_data().to_vec()));
+            }
+        });
+
+        let (nudge_sender, nudge_trusted) = (message_sender.clone(), trusted.clone());
+        service.lock().create_characteristic(uuid(protocol::NUDGE_UUID), NimbleProperties::WRITE).lock().on_write(move |args| {
+            if nudge_trusted.load(Ordering::SeqCst) {
+                let _ = nudge_sender.send(PhoneMessage::Nudge(nudge::parse(args.recv_data())));
             }
         });
 

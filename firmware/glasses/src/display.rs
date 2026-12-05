@@ -51,11 +51,13 @@ pub struct Display {
     pub look: Look,
     pub outline_until: Option<Instant>,
     pub lines: Vec<String>,
+    pub nudge: Vec<String>,
+    pub nudge_until: Option<Instant>,
 }
 
 impl Display {
     pub fn new(screen: Option<Screen>) -> Self {
-        let mut display = Display { screen, look: Look::default(), outline_until: None, lines: Vec::new() };
+        let mut display = Display { screen, look: Look::default(), outline_until: None, lines: Vec::new(), nudge: Vec::new(), nudge_until: None };
         display.apply_to_screen();
 
         display
@@ -105,6 +107,21 @@ impl Display {
         self.draw();
     }
 
+    pub fn show_nudge(&mut self, lines: Vec<String>) {
+        println!("nudge: {}", lines.join(" | "));
+        self.nudge_until = (!lines.is_empty()).then(|| Instant::now() + Duration::from_secs(protocol::nudge::SHOW_SECONDS));
+        self.nudge = lines;
+        self.draw();
+    }
+
+    pub fn end_nudge_if_due(&mut self) {
+        if self.nudge_until.is_some_and(|until| Instant::now() >= until) {
+            self.nudge_until = None;
+            self.nudge.clear();
+            self.draw();
+        }
+    }
+
     pub fn text_area(&self) -> (Point, i32, i32) {
         let width = (128.0 * self.look.scale).round().max(1.0) as i32;
         let height = (64.0 * self.look.scale).round().max(1.0) as i32;
@@ -121,7 +138,8 @@ impl Display {
         let style = MonoTextStyle::new(font, BinaryColor::On);
         let stroke = PrimitiveStyle::with_stroke(BinaryColor::On, 1);
 
-        let mut visible_lines: Vec<String> = self.lines.iter().filter(|line| !line.is_empty()).cloned().collect();
+        let shown = if self.nudge_until.is_some() { &self.nudge } else { &self.lines };
+        let mut visible_lines: Vec<String> = shown.iter().filter(|line| !line.is_empty()).cloned().collect();
         if self.look.focus_pattern {
             visible_lines = vec!["Aa 0123".to_string()];
         } else if outlined {

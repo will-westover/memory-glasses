@@ -62,6 +62,17 @@ enum GlassesPackets {
         Data([GlassesProtocol.updateData]) + piece
     }
 
+    static func nudge(_ lines: [String]) -> Data {
+        var text = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .prefix(GlassesProtocol.nudgeLines).joined(separator: "\n")
+
+        while text.utf8.count > GlassesProtocol.nudgeBytes {
+            text.removeLast()
+        }
+
+        return Data(text.utf8)
+    }
+
     static let updateEnd = Data([GlassesProtocol.updateEnd])
     static let updateCancel = Data([GlassesProtocol.updateCancel])
 

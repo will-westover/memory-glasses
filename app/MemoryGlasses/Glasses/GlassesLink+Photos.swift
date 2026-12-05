@@ -67,6 +67,10 @@ extension GlassesLink {
 
         photosSent += flush.sent
 
+        if let photo = flush.freshPhoto {
+            look(at: photo)
+        }
+
         if flush.sent > 0 {
             lastUpload = Date()
         }

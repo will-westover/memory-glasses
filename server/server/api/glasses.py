@@ -2,13 +2,14 @@
 
 import json
 import pathlib
+import re
 from datetime import datetime
 
 import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from server import db
+from server import db, live
 from server.ingest import glasses
 from server.jobs import jobs
 from server.shared import storage
@@ -18,6 +19,7 @@ from server.api.shared import UPLOAD_ID_PATTERN, connection, current_settings
 router = APIRouter()
 
 PHOTOS_MISSED_BEFORE_QUIET = 3
+PHOTO_PATTERN = re.compile(r"^[A-Za-z0-9-]+/\d{9}\.jpg$")
 
 
 @router.post("/glasses/frames")
@@ -55,9 +57,23 @@ async def glasses_frame(
     return {
         "recording": x_recording,
         "frame": path.name,
+        "photo": path.relative_to(glasses.GLASSES_DIR).as_posix(),
         **current_settings(conn).model_dump(),
         **glasses.upload_slot(x_recording),
     }
+
+
+class Photo(BaseModel):
+    photo: str
+
+
+@router.post("/glasses/look")
+def look(body: Photo, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Look at a photo that just arrived and say what, if anything, the glasses should show for the goals."""
+    if not PHOTO_PATTERN.match(body.photo):
+        raise HTTPException(422, "photo must be a name this server gave out")
+
+    return {"nudge": live.nudge_for_photo(conn, glasses.GLASSES_DIR / body.photo)}
 
 
 FIRMWARE_DIR = DATA_DIR / "firmware"

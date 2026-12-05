@@ -53,6 +53,7 @@ extension GlassesLink: CBCentralManagerDelegate {
         settingsCharacteristic = nil
         ackCharacteristic = nil
         updateCharacteristic = nil
+        nudgeCharacteristic = nil
         partialFrame = nil
         isAuthenticated = false
         phoneNonce = nil
@@ -81,7 +82,8 @@ extension GlassesLink: CBPeripheralDelegate {
 
         peripheral.discoverCharacteristics([Self.frameCharacteristicID, Self.settingsCharacteristicID, Self.ackCharacteristicID,
                                             Self.updateCharacteristicID, Self.updateStatusCharacteristicID,
-                                            Self.versionCharacteristicID, Self.authCharacteristicID], for: service)
+                                            Self.versionCharacteristicID, Self.authCharacteristicID,
+                                            Self.nudgeCharacteristicID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -95,6 +97,8 @@ extension GlassesLink: CBPeripheralDelegate {
                 ackCharacteristic = characteristic
             case Self.updateCharacteristicID:
                 updateCharacteristic = characteristic
+            case Self.nudgeCharacteristicID:
+                nudgeCharacteristic = characteristic
             case Self.updateStatusCharacteristicID:
                 peripheral.setNotifyValue(true, for: characteristic)
             case Self.versionCharacteristicID:

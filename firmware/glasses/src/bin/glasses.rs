@@ -19,12 +19,18 @@ const PHONE_RECONNECT_GRACE: Duration = Duration::from_secs(30);
 const MESSAGE_POLL: Duration = Duration::from_millis(200);
 
 fn handle_phone_message(link: &Link, state: &mut State, display: &mut Display, wait: Duration) -> Option<u32> {
+    display.end_nudge_if_due();
+
     match link.next_message(wait)? {
         PhoneMessage::Settings(json) => {
             state.apply_settings(&json, display);
             None
         }
         PhoneMessage::Ack(number) => Some(number),
+        PhoneMessage::Nudge(lines) => {
+            display.show_nudge(lines);
+            None
+        }
     }
 }
 

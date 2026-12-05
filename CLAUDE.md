@@ -46,8 +46,8 @@ Each part runs by itself and ends with something to look at.
 9. **iPhone app** (done): Ask, Memories (with Record), Goals, and Glasses (with People, Places and Stats).
 10. **Glasses firmware** (photos work, audio next): photos go to the phone over Bluetooth, with Wi-Fi as the
     fallback; firmware updates arrive over Bluetooth. They run on USB-C power; the battery isn't working yet.
-11. **Goals** (on finished recordings now; live nudges on the glasses display next): each goal is checked against
-    every recording when it is processed.
+11. **Goals** (done): each goal is checked against every recording when it is processed, and live: each fresh photo
+    from the glasses gets a quick look, and a goal that applies right now becomes a nudge on the glasses display.
 
 ## Constraints
 
@@ -83,6 +83,9 @@ Everything else is your call.
   checks for ones that went quiet. The first photo of a newer upload also ends any older one still open. Photos that
   arrive later start a new part. Photos are filed by when they were taken, not when they arrived. When it is
   processed, an upload is split into separate recordings wherever no photo came for 10 minutes.
+- Live nudges: the phone sends each fresh glasses photo to `POST /glasses/look`, one at a time (photos that arrive
+  while one is being looked at are skipped), and writes any nudge to the glasses. No goals, no calls; a goal nudged in
+  the last 10 minutes is left out. Only photos sent through the phone get nudges, not ones sent over Wi-Fi.
 - Each scene is told the things seen earlier in the same rooms and in the scene just before, not the whole
   recording, so long recordings stay fast.
 - Scenes are split by code where the room changes, the photos stop looking alike, there is a 30 s gap or two minutes

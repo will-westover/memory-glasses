@@ -12,6 +12,7 @@ pub const UPDATE_UUID: &str = "6e1f0005-6d65-6d6f-7279-676c61737365";
 pub const UPDATE_STATUS_UUID: &str = "6e1f0006-6d65-6d6f-7279-676c61737365";
 pub const VERSION_UUID: &str = "6e1f0007-6d65-6d6f-7279-676c61737365";
 pub const AUTH_UUID: &str = "6e1f0008-6d65-6d6f-7279-676c61737365";
+pub const NUDGE_UUID: &str = "6e1f0009-6d65-6d6f-7279-676c61737365";
 
 pub fn crc32(data: &[u8]) -> u32 {
     crc32_continue(0, data)
@@ -183,6 +184,28 @@ pub mod update {
     }
 }
 
+pub mod nudge {
+    pub const SHOW_SECONDS: u64 = 10;
+    pub const MAX_LINES: usize = 3;
+    pub const MAX_BYTES: usize = 180;
+
+    pub fn packet(lines: &[&str]) -> Vec<u8> {
+        let mut text = lines.iter().map(|line| line.trim()).filter(|line| !line.is_empty()).take(MAX_LINES)
+            .collect::<Vec<_>>().join("\n");
+
+        while text.len() > MAX_BYTES {
+            text.pop();
+        }
+
+        text.into_bytes()
+    }
+
+    pub fn parse(packet: &[u8]) -> Vec<String> {
+        String::from_utf8_lossy(packet).lines().map(str::trim).filter(|line| !line.is_empty()).take(MAX_LINES)
+            .map(str::to_string).collect()
+    }
+}
+
 pub mod auth {
     use super::{Hmac, KeyInit, Mac, Sha256};
 
@@ -248,6 +271,15 @@ mod tests {
                        update::Status::Error("crc mismatch".to_string())] {
             assert_eq!(update::Status::parse(&status.text()), Some(status));
         }
+    }
+
+    #[test]
+    fn nudges_keep_at_most_three_lines_and_fit_one_write() {
+        let packet = nudge::packet(&["You're in the kitchen", " ", "Do the dishes", "a", "b"]);
+
+        assert_eq!(nudge::parse(&packet), vec!["You're in the kitchen", "Do the dishes", "a"]);
+        assert!(nudge::packet(&["é".repeat(200).as_str()]).len() <= nudge::MAX_BYTES);
+        assert_eq!(nudge::parse(&nudge::packet(&["é".repeat(200).as_str()]))[0].chars().count(), 90);
     }
 
     #[test]

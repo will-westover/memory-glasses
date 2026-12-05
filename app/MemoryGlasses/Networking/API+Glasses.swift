@@ -17,6 +17,12 @@ extension API {
         try await get("/glasses/firmware")
     }
 
+    func look(at photo: String) async throws -> [String] {
+        let reply: LookReply = try await post("/glasses/look", body: PhotoToLook(photo: photo))
+
+        return reply.nudge
+    }
+
     func endGlassesRecording(_ id: String) async throws {
         try await post("/glasses/recordings/\(id)/end")
     }
@@ -28,4 +34,12 @@ extension API {
     func stats() async throws -> Stats {
         try await get("/stats")
     }
+}
+
+struct PhotoToLook: Encodable {
+    let photo: String
+}
+
+struct LookReply: Decodable {
+    let nudge: [String]
 }

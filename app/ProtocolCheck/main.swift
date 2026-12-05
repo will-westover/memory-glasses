@@ -7,6 +7,7 @@ struct ProtocolVectors: Decodable {
     struct Update: Decodable { let size: Int; let crc: UInt32; let begin, piece, data, end, cancel: String; let step: Int }
     struct Status: Decodable { let text, kind: String; let bytes: Int?; let reason: String? }
     struct Auth: Decodable { let token, phone, glasses, answer, reply: String }
+    struct Nudge: Decodable { let lines: [String]; let packet: String }
 
     let crc32: Sum
     let frame: Frame
@@ -14,6 +15,7 @@ struct ProtocolVectors: Decodable {
     let update: Update
     let statuses: [Status]
     let auth: Auth
+    let nudge: Nudge
 }
 
 func hexBytes(_ hex: String) -> Data {
@@ -59,5 +61,7 @@ let reply = GlassesPackets.reply(to: hexBytes(cases.auth.answer), token: cases.a
 check("handshake reply", reply == hexBytes(cases.auth.reply))
 check("handshake refuses a wrong token", GlassesPackets.reply(to: hexBytes(cases.auth.answer), token: "wrong",
                                                               phone: hexBytes(cases.auth.phone)) == nil)
+
+check("nudge", GlassesPackets.nudge(cases.nudge.lines) == hexBytes(cases.nudge.packet))
 
 exit(failures == 0 ? 0 : 1)

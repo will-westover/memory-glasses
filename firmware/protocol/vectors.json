@@ -17,5 +17,6 @@
   ],
   "auth": {
     "token": "example-token", "phone": "0102030405060708090a0b0c0d0e0f10", "glasses": "65666768696a6b6c6d6e6f7071727374", "answer": "65666768696a6b6c6d6e6f707172737426c54b189982ae81fdd5a515dca6270a", "reply": "21b531e924814823eeae41321ad65ac1aca5ade3e3f4b07e11d96165353c9444"
-  }
+  },
+  "nudge": {"lines": ["You're in the kitchen", "Do the dishes"], "packet": "596f7527726520696e20746865206b69746368656e0a446f2074686520646973686573"}
 }

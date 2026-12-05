@@ -102,6 +102,12 @@ A recording made in the app skips steps 1 to 5: it stays on the phone until it h
 ([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
 [API+Uploads.swift](app/MemoryGlasses/Networking/API+Uploads.swift)) and the pipeline runs on it.
 
+While the glasses send photos through the phone, each fresh photo also gets a quick look for the goals: the phone
+posts it to `POST /glasses/look` ([api/glasses.py](server/server/api/glasses.py)), one cheap call describes it and a
+second decides from the last minute whether a goal calls for a nudge ([live.py](server/server/live.py)), and the phone
+writes the nudge to the glasses ([GlassesLink+Nudges.swift](app/MemoryGlasses/Glasses/GlassesLink+Nudges.swift)),
+which show it for 10 seconds.
+
 ## What happens to a question
 
 1. You type it in the app: [ChatView.swift](app/MemoryGlasses/Ask/ChatView.swift).

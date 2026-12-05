@@ -34,6 +34,7 @@ final class GlassesLink: NSObject {
     static let updateStatusCharacteristicID = CBUUID(string: GlassesProtocol.updateStatusUUID)
     static let versionCharacteristicID = CBUUID(string: GlassesProtocol.versionUUID)
     static let authCharacteristicID = CBUUID(string: GlassesProtocol.authUUID)
+    static let nudgeCharacteristicID = CBUUID(string: GlassesProtocol.nudgeUUID)
     static let maxUnconfirmedBytes = GlassesProtocol.updateStep
     static let updateStallTimeout = 45.0
 
@@ -61,6 +62,8 @@ final class GlassesLink: NSObject {
     var settingsCharacteristic: CBCharacteristic?
     var ackCharacteristic: CBCharacteristic?
     var updateCharacteristic: CBCharacteristic?
+    var nudgeCharacteristic: CBCharacteristic?
+    var lookingAtPhoto = false
     var firmwareTransfer: (image: Data, bytesSent: Int, bytesConfirmed: Int, version: String, endSent: Bool)?
     var lastUpdateReplyAt = Date()
     var isAuthenticated = false

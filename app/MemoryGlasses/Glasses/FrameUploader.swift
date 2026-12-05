@@ -4,6 +4,7 @@ struct FlushResult {
     let sent: Int
     let waiting: Int
     let settings: GlassesSettings?
+    var freshPhoto: String? = nil
     var busy = false
 }
 
@@ -12,10 +13,15 @@ private struct PresignedFrameUpload: Decodable {
     let uploadName: String?
 }
 
+private struct FrameReply: Decodable {
+    let photo: String?
+}
+
 actor FrameUploader {
     private static let spaceToLeaveFree: Int64 = 500 << 20
     private static let longestWait = 60.0
     private static let parkedSeconds = 7.0 * 24 * 3600
+    private static let freshSeconds = 30.0
 
     private let folder: URL
     private let parked: URL
@@ -76,6 +82,7 @@ actor FrameUploader {
 
         var sent = 0
         var settings: GlassesSettings?
+        var freshPhoto: String?
 
         while let file = queued().first {
             guard let recording = Self.recording(of: file), let jpeg = try? Data(contentsOf: file) else {
@@ -85,8 +92,15 @@ actor FrameUploader {
             }
 
             do {
-                if let fresh = try await upload(jpeg, recording: recording, taken: Self.taken(of: file)) {
+                let taken = Self.taken(of: file)
+                let reply = try await upload(jpeg, recording: recording, taken: taken)
+
+                if let fresh = self.settings(from: reply, for: recording) {
                     settings = fresh
+                }
+
+                if let taken, Date().timeIntervalSince1970 - taken < Self.freshSeconds {
+                    freshPhoto = (try? API.decoder.decode(FrameReply.self, from: reply))?.photo ?? freshPhoto
                 }
 
                 sent += 1
@@ -105,7 +119,7 @@ actor FrameUploader {
             dropFirst(file)
         }
 
-        return FlushResult(sent: sent, waiting: queued().count, settings: settings)
+        return FlushResult(sent: sent, waiting: queued().count, settings: settings, freshPhoto: freshPhoto)
     }
 
     private func dropFirst(_ file: URL) {
@@ -141,7 +155,7 @@ actor FrameUploader {
         file.lastPathComponent.split(separator: "-").first.flatMap { Double($0) }
     }
 
-    private func upload(_ jpeg: Data, recording: String, taken: Double?) async throws -> GlassesSettings? {
+    private func upload(_ jpeg: Data, recording: String, taken: Double?) async throws -> Data {
         let api = API.current
 
         if presignedUploads[recording] == nil {
@@ -161,7 +175,7 @@ actor FrameUploader {
             notify.setValue(taken.map { String($0) }, forHTTPHeaderField: "X-Taken")
             presignedUploads[recording] = nil
 
-            return settings(from: try await api.data(for: notify), for: recording)
+            return try await api.data(for: notify)
         }
 
         var direct = withRecordingHeader(try api.request("/glasses/frames", method: "POST"), recording)
@@ -169,7 +183,7 @@ actor FrameUploader {
         direct.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         direct.setValue(taken.map { String($0) }, forHTTPHeaderField: "X-Taken")
 
-        return settings(from: try await api.data(for: direct), for: recording)
+        return try await api.data(for: direct)
     }
 
     private func withRecordingHeader(_ request: URLRequest, _ recording: String) -> URLRequest {

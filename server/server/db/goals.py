@@ -110,3 +110,40 @@ def scene_things(conn: psycopg.Connection, recording_id: str) -> dict[int, list[
 
 def recordings_oldest_first(conn: psycopg.Connection) -> list[str]:
     return [row[0] for row in conn.execute("select id from recording order by started_at")]
+
+
+def save_live_photo(conn: psycopg.Connection, image_path: str, summary: str, things: list[str]) -> None:
+    """Keep what one photo showed while it is recent, and forget photos older than a day."""
+    conn.execute("delete from live_photo where taken_at < now() - interval '1 day'")
+    conn.execute(
+        "insert into live_photo (image_path, summary, things) values (%s, %s, %s) on conflict (image_path) do nothing",
+        (image_path, summary, things),
+    )
+
+
+def recent_live_photos(conn: psycopg.Connection, seconds: float) -> list[dict]:
+    """Return what the photos of the last few seconds showed, oldest first."""
+    rows = conn.execute(
+        "select taken_at, summary, things from live_photo where taken_at > now() - make_interval(secs => %s)"
+        " order by taken_at",
+        (seconds,),
+    )
+
+    return [{"at": at, "summary": summary, "things": things} for at, summary, things in rows]
+
+
+def goals_ready_to_nudge(conn: psycopg.Connection, cooldown_seconds: float) -> list[dict]:
+    """Return the goals not nudged in the last few seconds."""
+    rows = conn.execute(
+        "select g.id, g.text from goal g"
+        " where not exists (select 1 from nudge n where n.goal_id = g.id"
+        "                    and n.at > now() - make_interval(secs => %s))"
+        " order by g.created_at",
+        (cooldown_seconds,),
+    )
+
+    return [{"id": goal_id, "text": text} for goal_id, text in rows]
+
+
+def save_nudge(conn: psycopg.Connection, goal_id: int, lines: list[str]) -> None:
+    conn.execute("insert into nudge (goal_id, lines) values (%s, %s)", (goal_id, lines))

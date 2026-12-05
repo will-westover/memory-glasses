@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use protocol::{ack, auth, crc32, frame, update};
+use protocol::{ack, auth, crc32, frame, nudge, update};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -12,13 +12,15 @@ fn hex(bytes: &[u8]) -> String {
 fn swift() -> String {
     let uuids = [("service", protocol::SERVICE_UUID), ("frame", protocol::FRAME_UUID), ("settings", protocol::SETTINGS_UUID),
                  ("ack", protocol::ACK_UUID), ("update", protocol::UPDATE_UUID), ("updateStatus", protocol::UPDATE_STATUS_UUID),
-                 ("version", protocol::VERSION_UUID), ("auth", protocol::AUTH_UUID)];
+                 ("version", protocol::VERSION_UUID), ("auth", protocol::AUTH_UUID),
+                 ("nudge", protocol::NUDGE_UUID)];
     let byte_constants = [("frameStart", frame::START), ("frameData", frame::DATA), ("frameEnd", frame::END),
                  ("updateBegin", update::BEGIN), ("updateData", update::DATA), ("updateEnd", update::END),
                  ("updateCancel", update::CANCEL), ("glassesLabel", auth::GLASSES_LABEL), ("phoneLabel", auth::PHONE_LABEL)];
     let sizes = [("recordingBytes", frame::RECORDING_BYTES), ("updateStep", update::STATUS_EVERY_BYTES),
                  ("nonceBytes", auth::NONCE_BYTES), ("shortProofBytes", auth::SHORT_PROOF_BYTES),
-                 ("proofBytes", auth::PROOF_BYTES)];
+                 ("proofBytes", auth::PROOF_BYTES), ("nudgeSeconds", nudge::SHOW_SECONDS as usize),
+                 ("nudgeLines", nudge::MAX_LINES), ("nudgeBytes", nudge::MAX_BYTES)];
     let strings = [("deviceName", protocol::DEVICE_NAME), ("statusReady", update::READY), ("statusGot", update::RECEIVED),
                  ("statusDone", update::DONE), ("statusError", update::ERROR)];
 
@@ -66,7 +68,8 @@ fn test_vectors() -> String {
   ],
   "auth": {{
     "token": "{token}", "phone": "{}", "glasses": "{}", "answer": "{}", "reply": "{}"
-  }}
+  }},
+  "nudge": {{"lines": ["You're in the kitchen", "Do the dishes"], "packet": "{}"}}
 }}
 "#,
         hex(&jpeg), crc32(&jpeg),
@@ -78,6 +81,7 @@ fn test_vectors() -> String {
         status_lines.join(",\n    "),
         hex(&phone), hex(&glasses), hex(&auth::glasses_challenge_answer(token, &phone, &glasses)),
         hex(&auth::proof(token, auth::PHONE_LABEL, &phone, &glasses)),
+        hex(&nudge::packet(&["You're in the kitchen", "Do the dishes"])),
     )
 }
 
