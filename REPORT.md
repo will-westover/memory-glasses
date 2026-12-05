@@ -38,6 +38,14 @@ an agent with five tools dig further and answer with every claim tied to its sou
 
 ![Data model](docs/report/data-model.png)
 
+## Goals
+
+Toward the end I added goals. I write one in my own words, like "when I'm in my kitchen, remind me to do the dishes"
+or "drink water with every meal", and every recording gets checked against it. The Goals tab shows each time a goal
+came up, with the photo and whether I kept it. While I'm wearing the glasses, each new photo also gets a quick look,
+and if a goal applies right then, a short reminder shows up on the glasses display about 4 seconds later, for about a
+tenth of a cent per photo.
+
 ## Does it integrate with AI?
 
 Yes, in four main ways:
