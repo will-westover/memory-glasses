@@ -27,9 +27,9 @@ whether the goal was kept the way a person looking at these photos would, from w
 things seen. What the goal asks for being right there at the time points to it being kept, unless something points
 otherwise. Leave it open only when nothing points either way.
 
-For each moment, write a short note to the wearer, calling them "you": what was seen or said there, in concrete
-words, and what the goal asks of them there, such as a reminder or a better way to do or say it. Don't just repeat
-the goal. Include a moment only where what is given shows the goal comes into play for the wearer: where it asks
+For each moment, write one short sentence to the wearer, calling them "you": what was seen or said there, in
+concrete words, and what the goal asks of them there, such as a reminder or a better way to do or say it. Don't just
+repeat the goal. Include a moment only where what is given shows the goal comes into play for the wearer: where it asks
 something of them there, or where they kept to it or broke it in a way worth knowing. A goal to avoid something comes
 into play only where that thing happened or nearly did. Use only what is given, never mention the numbers, and return
 no moments for a goal this recording has nothing to do with."""
@@ -44,7 +44,7 @@ class GoalMoment(BaseModel):
         " right there; false if it suggests they did not; null if the goal only asks to be reminded or the evidence"
         " points neither way"
     )
-    note: str = Field(description="One or two sentences to the wearer")
+    note: str = Field(description="One short sentence to the wearer, under 15 words")
 
 
 class GoalMoments(BaseModel):

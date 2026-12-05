@@ -25,10 +25,10 @@ struct GoalView: View {
                 PlaceholderRows()
             } content: { detail in
                 if store.goal(id)?.checking == true {
-                    Text("Checking your recordings…")
+                    Text("Checking…")
                         .foregroundStyle(.secondary)
                 } else if detail.found.isEmpty {
-                    Text("This hasn't come up in your recordings yet.")
+                    Text("Not yet")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(Array(detail.found.enumerated()), id: \.element.id) { index, moment in
@@ -94,7 +94,7 @@ struct GoalMomentRow: View {
                             .accessibilityLabel(kept ? "Kept" : "Missed")
                     }
 
-                    Text(moment.start.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()))
+                    Text(moment.start.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
                         .foregroundStyle(.secondary)
                 }
                 .font(.footnote)

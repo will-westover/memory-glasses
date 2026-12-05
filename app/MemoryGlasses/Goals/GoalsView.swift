@@ -12,7 +12,7 @@ struct GoalsView: View {
                     ContentUnavailableView {
                         Label("No goals yet", systemImage: "target")
                     } description: {
-                        Text("Write something you want to do or change. You'll see each time it came up.")
+                        Text("Something you want to do or change.")
                     } actions: {
                         Button("Add a goal") { adding = true }
                             .buttonStyle(.outline)
@@ -62,7 +62,7 @@ struct GoalRow: View {
                 .font(.body.weight(.medium))
                 .lineLimit(3)
 
-            Text(goal.checking ? "Checking your recordings…" : summary)
+            Text(goal.checking ? "Checking…" : summary)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -70,10 +70,10 @@ struct GoalRow: View {
     }
 
     private var summary: String {
-        guard goal.moments > 0 else { return "Hasn't come up yet" }
+        guard goal.moments > 0 else { return "Not yet" }
 
-        let times = goal.moments == 1 ? "Came up once" : "Came up \(goal.moments) times"
-        let last = goal.lastAt.map { " · last \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? ""
+        let times = goal.moments == 1 ? "Once" : "\(goal.moments) times"
+        let last = goal.lastAt.map { " · \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? ""
 
         return times + last
     }
@@ -93,13 +93,9 @@ struct GoalEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("When I'm in the kitchen, remind me to do the dishes", text: $draft, axis: .vertical)
-                        .lineLimit(3...8)
-                        .focused($focused)
-                } footer: {
-                    Text("Say it the way you'd tell a friend. It's checked against every recording.")
-                }
+                TextField("When I'm in the kitchen, remind me to do the dishes", text: $draft, axis: .vertical)
+                    .lineLimit(3...8)
+                    .focused($focused)
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
