@@ -95,5 +95,18 @@ def goal_moments(conn: psycopg.Connection, goal_id: int) -> list[dict]:
     ]
 
 
+def scene_things(conn: psycopg.Connection, recording_id: str) -> dict[int, list[str]]:
+    """Return the names of the objects seen in each of a recording's scenes, by scene id."""
+    rows = conn.execute(
+        "select s.event_id, array_agg(distinct coalesce(s.name, t.name))"
+        "  from sighting s join thing t on t.id = s.thing_id join event e on e.id = s.event_id"
+        " where e.recording_id = %s and t.kind <> 'person' and coalesce(s.name, t.name) is not null"
+        " group by s.event_id",
+        (recording_id,),
+    )
+
+    return dict(rows.fetchall())
+
+
 def recordings_oldest_first(conn: psycopg.Connection) -> list[str]:
     return [row[0] for row in conn.execute("select id from recording order by started_at")]

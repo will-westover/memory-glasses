@@ -62,15 +62,9 @@ struct GoalRow: View {
                 .font(.body.weight(.medium))
                 .lineLimit(3)
 
-            if goal.checking {
-                Label("Checking your recordings", systemImage: "hourglass")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(summary)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            Text(goal.checking ? "Checking your recordings…" : summary)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
     }

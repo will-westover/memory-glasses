@@ -18,19 +18,28 @@ from server.ingest.scenes import group_passages
 
 INSTRUCTIONS = """\
 You are given someone's goals, in their own words, and one recording from their camera glasses: where it was, and a
-numbered timeline of its scenes and of what was said. "Me" is the wearer.
+numbered timeline of its scenes, with the things seen in each, and of what was said. "Me" is the wearer.
 
 For each goal, find the moments in this recording where it matters: where it applies, where the wearer kept to it,
-and where they did not. For each moment, write a short note to the wearer, calling them "you": what was seen or said
-there, in concrete words, and what the goal asks of them there, such as a reminder or a better way to do or say it.
-Don't just repeat the goal. Include a moment only where what is given shows the goal applies, not where it only might.
-Use only what is given, and return no moments for a goal this recording has nothing to do with."""
+and where they did not. The glasses take a photo every few seconds, so most actions are never seen directly: judge
+whether the goal was kept the way a person looking at these photos would, from what was seen and said, including the
+things seen. What the goal asks for being right there at the time points to it being kept, unless something points
+otherwise. Leave it open only when nothing points either way.
+
+For each moment, write a short note to the wearer, calling them "you": what was seen or said there, in concrete
+words, and what the goal asks of them there, such as a reminder or a better way to do or say it. Don't just repeat
+the goal. Include a moment only where what is given shows the goal applies, not where it only might. Use only what is
+given, never mention the numbers, and return no moments for a goal this recording has nothing to do with."""
 
 
 class GoalMoment(BaseModel):
     goal: int = Field(description="The number of the goal")
     entries: list[int] = Field(description="The numbers of the timeline entries where it mattered")
-    kept: bool | None = Field(description="Whether you kept to the goal here; null if it only applied")
+    evidence: str = Field(description="What was seen or said that shows whether the goal was kept, or nothing")
+    kept: bool | None = Field(
+        description="True if what was seen or said suggests the wearer did what the goal asks, false if it suggests"
+        " they did not, null if the goal only asks to be reminded or nothing points either way"
+    )
     note: str = Field(description="One or two sentences to the wearer")
 
 
@@ -41,13 +50,15 @@ class GoalMoments(BaseModel):
 def timeline(conn, recording_id: str) -> list[dict]:
     """Return a recording's scenes and passages of speech in time order, each with its start, end and text."""
     recording_start = db.recording_start_and_location(conn, recording_id)[0]
+    things = db.scene_things(conn, recording_id)
 
     scenes = [
         {
             "start": scene["start"],
             "end": scene["end"],
             "text": f"Scene: {scene['title']}. {scene['summary']}"
-            + (f" People: {', '.join(scene['people'])}." if scene["people"] else ""),
+            + (f" People: {', '.join(scene['people'])}." if scene["people"] else "")
+            + (f" Seen: {', '.join(things[scene['id']])}." if things.get(scene["id"]) else ""),
         }
         for scene in db.recording_scenes(conn, recording_id)
     ]
@@ -110,7 +121,7 @@ def check_goals(conn, recording_id: str, goal_ids: list[int] | None = None) -> i
     if entries:
         _, lat, lon = db.recording_start_and_location(conn, recording_id)
         place = recording_place_name(conn, recording_id, lat, lon)
-        found = ask(INSTRUCTIONS, goal_text(goals, place, entries), GoalMoments, "goals", conn)
+        found = ask(INSTRUCTIONS, goal_text(goals, place, entries), GoalMoments, "goals", conn, "medium")
         rows = moment_rows(goals, entries, found.moments if found else [])
 
     db.save_goal_moments(conn, recording_id, [goal["id"] for goal in goals], rows)

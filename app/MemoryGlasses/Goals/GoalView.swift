@@ -25,7 +25,7 @@ struct GoalView: View {
                 PlaceholderRows()
             } content: { detail in
                 if store.goal(id)?.checking == true {
-                    Label("Checking your recordings", systemImage: "hourglass")
+                    Text("Checking your recordings…")
                         .foregroundStyle(.secondary)
                 } else if detail.found.isEmpty {
                     Text("This hasn't come up in your recordings yet.")
