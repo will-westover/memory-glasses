@@ -25,9 +25,9 @@ struct MemoryGlassesApp: App {
                     .tabItem { Label("Memories", systemImage: "clock") }
                     .tag(AppTab.memories)
 
-                WorldView()
-                    .tabItem { Label("World", systemImage: "map") }
-                    .tag(AppTab.world)
+                GoalsView()
+                    .tabItem { Label("Goals", systemImage: "target") }
+                    .tag(AppTab.goals)
 
                 GlassesView()
                     .tabItem { Label("Glasses", systemImage: "eyeglasses") }

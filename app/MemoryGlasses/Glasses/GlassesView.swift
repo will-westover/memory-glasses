@@ -71,6 +71,10 @@ struct GlassesView: View {
                     NavigationLink { PeopleView() } label: {
                         Label("People", systemImage: "person.2")
                     }
+
+                    NavigationLink { WorldView() } label: {
+                        Label("Places", systemImage: "map")
+                    }
                 }
 
                 Section {

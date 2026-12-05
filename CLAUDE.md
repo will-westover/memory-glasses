@@ -22,8 +22,9 @@ scenes and **conversations**, and a scene holds what was said in each **passage*
 event; a **thing** is one object or person (a person is a thing of kind `person`, which their faces and speech lines
 point at), and each time it is seen is a **sighting**; a **visit** is the part of a recording at one **place**, or on the
 move; a **room** is a part of a place; a **glasses upload** is the photos arriving from the glasses before they
-become recordings. Chats are stored as **chats** of raw **chat messages**; every model call is a **model_call**,
-linked to the chat message or frame it was for. The API and the app still say moments (`/moments`, `moment_id`) and
+become recordings; a **goal** is something the wearer wants to do or change, in their own words, and each place in a
+recording where it mattered is a **goal moment**. Chats are stored as **chats** of raw **chat messages**; every model
+call is a **model_call**, linked to the chat message or frame it was for. The API and the app still say moments (`/moments`, `moment_id`) and
 conversations (`/conversations`), and the glasses say recordings (`/glasses/recordings/{id}/end`).
 
 Where things live, what happens to a photo and to a question, and the commands (`make`) are in `README.md`. Keep
@@ -42,9 +43,11 @@ Each part runs by itself and ends with something to look at.
    nearby). `--plain` is one search and one call, the baseline the evals compare it with.
 7. **Evals** (done): every test question in each mode, graded by a judge model, scored per kind of question.
 8. **API** (done): FastAPI in `server/api/`, one file per area. Answers stream as server-sent events.
-9. **iPhone app** (done): Ask, Memories (with Record), World (places), and Glasses (with People and Stats).
+9. **iPhone app** (done): Ask, Memories (with Record), Goals, and Glasses (with People, Places and Stats).
 10. **Glasses firmware** (photos work, audio next): photos go to the phone over Bluetooth, with Wi-Fi as the
     fallback; firmware updates arrive over Bluetooth. They run on USB-C power; the battery isn't working yet.
+11. **Goals** (on finished recordings now; live nudges on the glasses display next): each goal is checked against
+    every recording when it is processed.
 
 ## Constraints
 

@@ -1,4 +1,4 @@
-"""Do one job's slow work: process an upload or a glasses upload, reprocess a recording, or rebuild facts."""
+"""Do one job's slow work: process an upload or a glasses upload, reprocess a recording, rebuild facts, or check goals."""
 
 import sys
 
@@ -22,6 +22,8 @@ def run(job_id: str) -> None:
         jobs.process_glasses(job_id, task)
     elif task["kind"] == "facts":
         jobs.rebuild_facts(job_id, task["recording_ids"])
+    elif task["kind"] == "goals":
+        jobs.check_goals_everywhere(job_id, task["goal_ids"])
 
 
 def main() -> int:

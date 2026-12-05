@@ -1,4 +1,5 @@
-"""Slow work done away from requests: processing uploads and glasses uploads, reprocessing, rebuilding facts."""
+"""Slow work done away from requests: processing uploads and glasses uploads, reprocessing, rebuilding facts and
+checking goals."""
 
 import json
 import os
@@ -12,6 +13,7 @@ from server.ingest import glasses, pipeline
 from server.shared import storage
 from server.shared.config import DATA_DIR, FRAMES_PER_MINUTE
 from server.ingest.after_captions import build_after_captions
+from server.ingest.goals import check_everywhere
 from server.shared.files import current_extras, video_path
 
 UPLOADS_DIR = DATA_DIR / "uploads"
@@ -184,6 +186,23 @@ def rebuild_facts(job_id, recording_ids: list[str]) -> None:
             for recording_id in recording_ids:
                 build_after_captions(conn, recording_id)
 
+            db.update_job(conn, job_id, status="ready")
+        except Exception as error:
+            conn.rollback()
+            db.update_job(conn, job_id, status="failed", error=str(error))
+
+
+def start_goal_check(conn: psycopg.Connection, goal_id: int) -> None:
+    """Check one new or reworded goal over every recording, in the background."""
+    job_id = db.new_job(conn, 0, {"kind": "goals", "goal_ids": [goal_id]})
+    start_job(conn, job_id)
+
+
+def check_goals_everywhere(job_id, goal_ids: list[int]) -> None:
+    """Find where the given goals mattered in every recording."""
+    with db.connect() as conn:
+        try:
+            check_everywhere(conn, goal_ids)
             db.update_job(conn, job_id, status="ready")
         except Exception as error:
             conn.rollback()

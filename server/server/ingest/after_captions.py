@@ -1,5 +1,5 @@
 """Everything a recording goes through after its captions, in order: scenes and things, spots, links, changes (here
-and in later recordings), overview, activities and conversations, the day, and last its facts.
+and in later recordings), overview, activities and conversations, the day, its facts, and last its goals.
 
 uv run python -m server.ingest.after_captions <recording id>...
 uv run python -m server.ingest.after_captions <recording id> --scenes
@@ -15,6 +15,7 @@ from server.shared.config import SUMMARY_MODEL
 from server.ingest.activities import write_activities, write_day
 from server.ingest.changes import write_changes
 from server.ingest.facts import KINDS, project_facts
+from server.ingest.goals import check_goals
 from server.ingest.link.things import link_things
 from server.ingest.overview import write_overview
 from server.ingest.spots import find_spots
@@ -47,7 +48,13 @@ def build_after_captions(conn, recording_id: str) -> dict[str, int]:
         write_day(conn, day)
         conn.commit()
 
-    return project_facts(conn, recording_id, frame_vectors)
+    counts = project_facts(conn, recording_id, frame_vectors)
+    conn.commit()
+
+    check_goals(conn, recording_id)
+    conn.commit()
+
+    return counts
 
 
 def rewrite_narratives(conn, recording_id: str) -> int:

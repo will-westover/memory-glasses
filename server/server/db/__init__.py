@@ -11,3 +11,4 @@ from server.db.jobs import *
 from server.db.settings import *
 from server.db.glasses_uploads import *
 from server.db.world import *
+from server.db.goals import *

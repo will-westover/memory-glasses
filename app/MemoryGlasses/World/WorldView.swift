@@ -8,15 +8,13 @@ struct WorldView: View {
     @State private var selectedRecording: RecordingRoute?
 
     var body: some View {
-        NavigationStack {
-            LoadView(store.world, retry: store.load) { content($0) }
-            .navigationTitle("World")
+        LoadView(store.world, retry: store.load) { content($0) }
+            .navigationTitle("Places")
             .navigationDestination(for: WorldPlace.self) { PlaceView(place: $0) }
             .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0) }
             .navigationDestination(item: $selectedPlace) { PlaceView(place: $0) }
             .navigationDestination(item: $selectedRecording) { RecordingView(route: $0) }
             .task { await store.load() }
-        }
     }
 
     @ViewBuilder
@@ -43,8 +41,6 @@ struct WorldView: View {
                                 placeRow(place)
                             }
                         }
-                    } header: {
-                        SectionTitle("Places").textCase(nil)
                     }
                 }
 

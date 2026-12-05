@@ -8,7 +8,7 @@ said, who you talked to, what you were doing, where something is. CS class final
 | Folder | What it is |
 | --- | --- |
 | [server/](server/) | Python. Turns recordings into searchable facts and answers questions. Runs on Cloud Run. |
-| [app/](app/) | The SwiftUI iPhone app: Ask, Memories (with Record), World (places), and Glasses (with People and Stats). |
+| [app/](app/) | The SwiftUI iPhone app: Ask, Memories (with Record), Goals, and Glasses (with People, Places and Stats). |
 | [firmware/glasses/](firmware/glasses/) | Rust for the glasses (XIAO ESP32-S3 Sense): camera, display, Bluetooth, Wi-Fi. |
 | [firmware/protocol/](firmware/protocol/) | The Bluetooth protocol, defined once in Rust. Generates the app's constants. |
 | [hardware/](hardware/) | CAD, print files, parts and wiring. Start at [hardware/README.md](hardware/README.md). |
@@ -24,13 +24,14 @@ Inside `server/server/`, the same word means the same thing at every layer:
 | Slow work | [jobs/jobs.py](server/server/jobs/jobs.py), [jobs/worker.py](server/server/jobs/worker.py) | [api/uploads.py](server/server/api/uploads.py) | [db/jobs.py](server/server/db/jobs.py) |
 | Places and rooms | [ingest/places.py](server/server/ingest/places.py), [shared/gps.py](server/server/shared/gps.py) | [api/places.py](server/server/api/places.py) | [db/places.py](server/server/db/places.py) |
 | People | [names.py](server/server/names.py), [ingest/faces.py](server/server/ingest/faces.py) | [api/people.py](server/server/api/people.py) | [db/people.py](server/server/db/people.py) |
+| Goals | [ingest/goals.py](server/server/ingest/goals.py) | [api/goals.py](server/server/api/goals.py) | [db/goals.py](server/server/db/goals.py) |
 | Files | [shared/storage.py](server/server/shared/storage.py), [shared/files.py](server/server/shared/files.py) | | Cloudflare R2 |
 | Evals | [evals.py](server/server/evals.py), [evals/questions.json](server/evals/questions.json) | [api/settings.py](server/server/api/settings.py) (stats) | |
 
 Inside `app/MemoryGlasses/`: `App/` starts the app and holds the tabs, `Networking/` talks to the server, `Models/`
 holds what it sends, `Design/` and `Support/` are shared views and helpers, and each screen has a folder: `Ask/`,
-`Memories/` (one recording in `Memories/Recording/`), `World/`, `People/`, `Glasses/` and `Record/`. Each screen
-keeps its data in a store (`ChatStore`, `MemoriesStore`, `WorldStore`, `PeopleStore`).
+`Memories/` (one recording in `Memories/Recording/`), `Goals/`, `World/` (places), `People/`, `Glasses/` and `Record/`. Each screen
+keeps its data in a store (`ChatStore`, `MemoriesStore`, `GoalsStore`, `WorldStore`, `PeopleStore`).
 
 ## Quick start
 
@@ -92,6 +93,9 @@ changes → overview → activities, conversations and the day → facts, projec
     pointing at its photos and event, and one per day pointing at its day event; a thing's fact says the room it was
     seen from ([ingest/facts.py](server/server/ingest/facts.py)). Renames and merges change the stored rows and
     project again; only text that changed is embedded again.
+12. One text call finds where each goal mattered in the recording, from its scenes and what was said, and whether it
+    was kept: [ingest/goals.py](server/server/ingest/goals.py). A new or reworded goal is checked over every recording
+    in the background.
 
 A recording made in the app skips steps 1 to 5: it stays on the phone until it has uploaded straight to storage
 ([RecordingQueue.swift](app/MemoryGlasses/Record/RecordingQueue.swift),
@@ -137,6 +141,7 @@ Run `make` to list them.
 Everything else on the server runs from `server/` as `uv run python -m server.<module>`, for example
 `server.agent "what did the sign say?"`, `server.agent.search "sign"`, `server.ingest.pipeline video.mov`,
 `server.ingest.places list`, `server.ingest.facts --all`, `server.ingest.after_captions --narratives`,
+`server.ingest.goals --goal 3`,
 `server.names list`. `--help` lists each one's options.
 
 ## More
