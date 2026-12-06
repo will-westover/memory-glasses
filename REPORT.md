@@ -22,7 +22,7 @@ and answers questions.
 
 ![Architecture](docs/report/architecture.png)
 
-**What happens to a recording.** Keep only photos that show something new, describe each one, recognise faces and
+**What happens to a recording.** Keep only photos that show something new, describe each one, recognize faces and
 voices, transcribe speech, split it into scenes, find the things in each scene and link the same thing across
 recordings, group scenes into activities and days, then build searchable facts with no extra model calls.
 
@@ -51,20 +51,21 @@ tenth of a cent per photo.
 Yes, in four main ways:
 
 - **Embeddings** make memories findable by meaning. Every fact is embedded (text-embedding-3-small, stored as halfvec
-  in pgvector), and search fuses the embedding ranking with Postgres keyword search. On my test questions, keyword
-  search alone found the needed evidence 84% of the time and the right photo 80%; embeddings alone 89% and 95%;
-  both combined 89% and 98%.
+  in pgvector), and search merges the embedding ranking with Postgres keyword search. On my test questions, the first
+  search brought back the facts the answer needed 84% of the time and the right photo 80% with keywords alone; 89% and
+  95% by meaning alone; and 89% and 98% with both.
 - **Structured output** for every processing step: each photo's summary, objects and text; each scene's things;
   activities; the question's time window; and the answer.
 - **Tool calling**: the answering agent can search again, read a timeline, follow one thing across recordings, look at
   what was nearby, or add up what was recorded, for up to five rounds.
 - **LLM-as-judge**: a stronger model grades every answer to 133 test questions about my recordings, each asked
-  twice, against a reference answer and the facts it cited. The agent scores 86%, against 82% for a plain one-search,
-  one-call baseline, and always says "I don't know" when something wasn't recorded. It wins most on the hard kinds:
-  what changed (80% vs 40%), questions across recordings (69% vs 50%) and people (81% vs 69%). Graded twice, the
-  judge agrees with itself 95% of the time, and 96% with a stricter, slower setting.
+  twice, against an answer I wrote and the facts it cited. Right counts 1, partly right ½ and wrong 0. The agent
+  scores 86%, against 82% for a baseline with one search and no tools, and gets 11 of 266 answers wrong against 20.
+  Both always say "I don't know" for the 14 questions about things never recorded. The agent helps most on the 34
+  questions that connect several moments, like what changed or how long something took: 77% against 59%. Graded
+  twice, the judge gives the same grade 95% of the time.
 
-Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognised by small local models on the server.
+Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognized by small local models on the server.
 
 | | |
 | --- | --- |
@@ -87,15 +88,15 @@ Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognised by 
 1. **Do the expensive understanding once.** Processing a recording into a clean structure (things, sightings, a tree
    of events) and building search facts from it with plain code made answers faster, cheaper and easier to fix than
    having an agent connect the dots on every question.
-2. **Recognising the same object is the hard part.** Models are great at saying what something is, not whether it's
+2. **Recognizing the same object is the hard part.** Models are great at saying what something is, not whether it's
    the same one seen before. "Red" and "black condiment container" look almost identical as text embeddings, so
    matching by text merged the wrong things. Matching by position in the room (lidar map, within 1.5 m) plus a photo
    check worked better, and every link can be undone because a wrong merge is worse than a duplicate.
 3. **Measure everything.** Logging every model call's tokens and cost, and having fast evals, turned guesses into
    numbers. Ideas that sounded good, like giving the agent more reasoning, made answers slower without making them better,
    and got reverted.
-4. **Most wrong answers weren't search failures.** Of 63 imperfect answers in the final run, 46 had found the right
-   facts but left details out, 9 came from a photo described wrongly, and only 8 were search misses. Knowing where
+4. **Most mistakes weren't search misses.** Of the agent's 63 answers in the final run that weren't fully right, 46
+   had the right facts but left details out, 9 came from a photo described wrongly, and only 8 were search misses. Knowing where
    things fail tells you what to fix.
 
 ## Failover, scaling, performance, authentication and concurrency
