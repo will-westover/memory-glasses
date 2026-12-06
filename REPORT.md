@@ -104,7 +104,7 @@ Faces (YuNet and SFace) and voices (Silero VAD and WeSpeaker) are recognised by 
   long recording never slows answers. Postgres is Neon (serverless) and files are in R2. Few bytes pass through the
   server: the app and glasses upload straight to R2, and file requests redirect to short-lived R2 links. It costs $0 to
   host; the only cost is model calls.
-- **Performance.** About 3.5 seconds and $0.0002–0.0003 per answer. HNSW vector indexes on halfvec embeddings and a
+- **Performance.** About 4 seconds and $0.0004 per answer. HNSW vector indexes on halfvec embeddings and a
   full-text index keep search fast; the time window and the embedding run in parallel; answers stream to the app as
   they're written; photos load as thumbnails first and are cached on the phone.
 - **Authentication.** Every API request needs the server token. The phone and glasses prove to each other that they
