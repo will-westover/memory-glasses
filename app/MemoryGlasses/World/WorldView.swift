@@ -11,9 +11,9 @@ struct WorldView: View {
         LoadView(store.world, retry: store.load) { content($0) }
             .navigationTitle("Places")
             .navigationDestination(for: WorldPlace.self) { PlaceView(place: $0) }
-            .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0) }
+            .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0).id($0.id) }
             .navigationDestination(item: $selectedPlace) { PlaceView(place: $0) }
-            .navigationDestination(item: $selectedRecording) { RecordingView(route: $0) }
+            .navigationDestination(item: $selectedRecording) { RecordingView(route: $0).id($0.id) }
             .task { await store.load() }
     }
 

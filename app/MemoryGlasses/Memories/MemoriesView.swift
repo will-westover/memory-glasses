@@ -44,7 +44,7 @@ struct MemoriesView: View {
                 }
             }
             .fullScreenCover(isPresented: $showingRecorder, onDismiss: { Task { await store.refreshTop() } }) { RecordView() }
-            .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0) }
+            .navigationDestination(for: RecordingRoute.self) { RecordingView(route: $0).id($0.id) }
             .task { await store.appear() }
             .task(id: store.active.map { "\($0.id) \($0.status)" }) { await store.watchUploads() }
             .task(id: query) {
