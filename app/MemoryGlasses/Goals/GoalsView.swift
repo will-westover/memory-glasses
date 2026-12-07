@@ -61,8 +61,9 @@ struct GoalRow: View {
             Text(goal.text)
                 .font(.body.weight(.medium))
                 .lineLimit(3)
+                .foregroundStyle(goal.on ? .primary : .secondary)
 
-            Text(goal.checking ? "Checking…" : summary)
+            Text(goal.on ? (goal.checking ? "Checking…" : summary) : "Off")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

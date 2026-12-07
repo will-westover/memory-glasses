@@ -85,7 +85,9 @@ Everything else is your call.
   processed, an upload is split into separate recordings wherever no photo came for 10 minutes.
 - Live nudges: the phone sends each fresh glasses photo to `POST /glasses/look`, one at a time (photos that arrive
   while one is being looked at are skipped), and writes any nudge to the glasses. No goals, no calls; a goal nudged in
-  the last 10 minutes is left out. Only photos sent through the phone get nudges, not ones sent over Wi-Fi.
+  the last 10 minutes is left out. Only photos sent through the phone get nudges, not ones sent over Wi-Fi. While a
+  glasses recording runs, the phone streams its microphone to the `/glasses/listen` WebSocket, relayed to realtime
+  transcription; only the text is kept, for a day. A goal that is off neither nudges nor is checked.
 - Each scene is told the things seen earlier in the same rooms and in the scene just before, not the whole
   recording, so long recordings stay fast.
 - Scenes are split by code where the room changes, the photos stop looking alike, there is a 30 s gap or two minutes

@@ -3,6 +3,7 @@ import Foundation
 struct Goal: Decodable, Identifiable, Hashable {
     let id: Int
     let text: String
+    let on: Bool
     let checkedAt: Date?
     let kept: Int
     let missed: Int
@@ -32,4 +33,8 @@ struct GoalMoment: Decodable, Identifiable {
 
 struct GoalText: Encodable {
     let text: String
+}
+
+struct GoalSwitch: Encodable {
+    let on: Bool
 }

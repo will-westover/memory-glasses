@@ -44,6 +44,7 @@ extension GlassesLink {
             if previous != received.recording {
                 if let previous { LocationTrail.shared.stop(for: previous) }
                 LocationTrail.shared.start(for: received.recording)
+                LiveListener.shared.start()
             }
 
             guard await self.uploader.enqueue(received) else { return }
@@ -100,6 +101,7 @@ extension GlassesLink {
             await self.uploadQueuedFrames()
             await self.reportEndedRecordings()
             LocationTrail.shared.stop(for: id)
+            LiveListener.shared.stop()
         }
     }
 

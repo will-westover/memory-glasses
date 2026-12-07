@@ -6,7 +6,7 @@ import psycopg
 def goals(conn: psycopg.Connection, goal_ids: list[int] | None = None) -> list[dict]:
     """Return every goal, or the given ones, newest first, with how often each was kept and missed."""
     rows = conn.execute(
-        "select g.id, g.text, g.created_at, g.checked_at,"
+        "select g.id, g.text, g.active, g.created_at, g.checked_at,"
         "       count(m.id) filter (where m.kept), count(m.id) filter (where not m.kept), count(m.id),"
         "       max(m.start_at)"
         "  from goal g left join goal_moment m on m.goal_id = g.id"
@@ -19,6 +19,7 @@ def goals(conn: psycopg.Connection, goal_ids: list[int] | None = None) -> list[d
         {
             "id": goal_id,
             "text": text,
+            "on": active,
             "created_at": created_at,
             "checked_at": checked_at,
             "kept": kept,
@@ -26,7 +27,7 @@ def goals(conn: psycopg.Connection, goal_ids: list[int] | None = None) -> list[d
             "moments": moments,
             "last_at": last_at,
         }
-        for goal_id, text, created_at, checked_at, kept, missed, moments, last_at in rows
+        for goal_id, text, active, created_at, checked_at, kept, missed, moments, last_at in rows
     ]
 
 
@@ -43,6 +44,13 @@ def change_goal(conn: psycopg.Connection, goal_id: int, text: str) -> bool:
     conn.execute("delete from goal_moment where goal_id = %s", (goal_id,))
 
     return changed is not None
+
+
+def turn_goal(conn: psycopg.Connection, goal_id: int, on: bool) -> bool:
+    """Turn a goal on or off; return whether it exists."""
+    turned = conn.execute("update goal set active = %s where id = %s returning id", (on, goal_id)).fetchone()
+
+    return turned is not None
 
 
 def delete_goal(conn: psycopg.Connection, goal_id: int) -> bool:
@@ -132,11 +140,27 @@ def recent_live_photos(conn: psycopg.Connection, seconds: float) -> list[dict]:
     return [{"at": at, "summary": summary, "things": things} for at, summary, things in rows]
 
 
+def save_live_speech(conn: psycopg.Connection, text: str) -> None:
+    """Keep what was just said while it is recent, and forget speech older than a day."""
+    conn.execute("delete from live_speech where said_at < now() - interval '1 day'")
+    conn.execute("insert into live_speech (text) values (%s)", (text,))
+
+
+def recent_live_speech(conn: psycopg.Connection, seconds: float) -> list[dict]:
+    """Return what was said in the last few seconds, oldest first."""
+    rows = conn.execute(
+        "select said_at, text from live_speech where said_at > now() - make_interval(secs => %s) order by said_at",
+        (seconds,),
+    )
+
+    return [{"at": at, "text": text} for at, text in rows]
+
+
 def goals_ready_to_nudge(conn: psycopg.Connection, cooldown_seconds: float) -> list[dict]:
     """Return the goals not nudged in the last few seconds."""
     rows = conn.execute(
         "select g.id, g.text from goal g"
-        " where not exists (select 1 from nudge n where n.goal_id = g.id"
+        " where g.active and not exists (select 1 from nudge n where n.goal_id = g.id"
         "                    and n.at > now() - make_interval(secs => %s))"
         " order by g.created_at",
         (cooldown_seconds,),

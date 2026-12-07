@@ -38,6 +38,8 @@ final class Dictation {
             return
         }
 
+        LiveListener.shared.pause()
+
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement, options: .duckOthers)
@@ -109,6 +111,8 @@ final class Dictation {
         let session = AVAudioSession.sharedInstance()
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         try? session.setCategory(.playback)
+
+        LiveListener.shared.resume()
     }
 
     private func heard(_ text: String, final: Bool, update: (String) -> Void) {

@@ -15,6 +15,10 @@ class GoalText(BaseModel):
     text: str = Field(min_length=1, max_length=300)
 
 
+class GoalSwitch(BaseModel):
+    on: bool
+
+
 def one_goal(conn: psycopg.Connection, goal_id: int) -> dict:
     found = db.goals(conn, [goal_id])
 
@@ -54,6 +58,18 @@ def change_goal(goal_id: int, body: GoalText, conn: psycopg.Connection = Depends
         raise HTTPException(404, "no such goal")
 
     start_goal_check(conn, goal_id)
+
+    return one_goal(conn, goal_id)
+
+
+@router.put("/goals/{goal_id}/on")
+def turn_goal(goal_id: int, body: GoalSwitch, conn: psycopg.Connection = Depends(connection)) -> dict:
+    """Turn a goal on or off; one turned back on is checked again over every recording."""
+    if not db.turn_goal(conn, goal_id, body.on):
+        raise HTTPException(404, "no such goal")
+
+    if body.on:
+        start_goal_check(conn, goal_id)
 
     return one_goal(conn, goal_id)
 

@@ -114,7 +114,7 @@ def moment_rows(goals: list[dict], entries: list[dict], found: list[GoalMoment])
 
 def check_goals(conn, recording_id: str, goal_ids: list[int] | None = None) -> int:
     """Find where the goals (all, or the given ones) mattered in one recording, replacing what was found before."""
-    goals = db.goals(conn, goal_ids)
+    goals = [goal for goal in db.goals(conn, goal_ids) if goal["on"]]
 
     if not goals:
         return 0

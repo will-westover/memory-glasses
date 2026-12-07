@@ -35,6 +35,13 @@ final class GoalsStore {
         }
     }
 
+    func turn(_ goal: Goal, on: Bool) async throws {
+        let turned = try await API.current.turnGoal(goal.id, on: on)
+        goals.update { goals in
+            if let index = goals.firstIndex(where: { $0.id == goal.id }) { goals[index] = turned }
+        }
+    }
+
     func delete(_ goal: Goal) async throws {
         try await API.current.deleteGoal(goal.id)
         goals.update { $0.removeAll { $0.id == goal.id } }

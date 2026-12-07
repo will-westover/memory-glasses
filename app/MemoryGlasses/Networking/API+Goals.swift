@@ -17,6 +17,10 @@ extension API {
         try await put("/goals/\(id)", body: GoalText(text: text))
     }
 
+    func turnGoal(_ id: Int, on: Bool) async throws -> Goal {
+        try await put("/goals/\(id)/on", body: GoalSwitch(on: on))
+    }
+
     func deleteGoal(_ id: Int) async throws {
         try await delete("/goals/\(id)")
     }

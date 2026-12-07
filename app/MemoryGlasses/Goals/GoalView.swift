@@ -47,6 +47,13 @@ struct GoalView: View {
         .toolbar {
             Menu("More", systemImage: "ellipsis.circle") {
                 Button("Edit", systemImage: "pencil") { editing = true }
+
+                if let goal = store.goal(id) {
+                    Button(goal.on ? "Turn off" : "Turn on", systemImage: goal.on ? "pause.circle" : "play.circle") {
+                        Task { await turn(goal, on: !goal.on) }
+                    }
+                }
+
                 Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
             }
         }
@@ -65,6 +72,14 @@ struct GoalView: View {
 
     private func load() async {
         detail = await detail.reload { try await API.current.goal(id) }
+    }
+
+    private func turn(_ goal: Goal, on: Bool) async {
+        do {
+            try await store.turn(goal, on: on)
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 
     private func delete() async {

@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 
 import psycopg
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, WebSocket
 from pydantic import BaseModel, Field
 
 from server import db, live
@@ -74,6 +74,13 @@ def look(body: Photo, conn: psycopg.Connection = Depends(connection)) -> dict:
         raise HTTPException(422, "photo must be a name this server gave out")
 
     return {"nudge": live.nudge_for_photo(conn, glasses.GLASSES_DIR / body.photo)}
+
+
+@router.websocket("/glasses/listen")
+async def listen(socket: WebSocket) -> None:
+    """Hear what is said near the glasses as it is said, and send back any nudge the goals call for."""
+    await socket.accept()
+    await live.listen(socket)
 
 
 FIRMWARE_DIR = DATA_DIR / "firmware"

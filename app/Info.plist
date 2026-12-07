@@ -28,6 +28,7 @@
 	<array>
 		<string>bluetooth-central</string>
 		<string>location</string>
+		<string>audio</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Records moments with the camera, like the glasses would.</string>
@@ -38,6 +39,6 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turns what you say into a question when you hold the microphone button.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Records what was said during a moment.</string>
+	<string>Records what was said during a moment, and listens while the glasses record so your goals can remind you.</string>
 </dict>
 </plist>

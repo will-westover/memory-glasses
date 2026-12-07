@@ -64,7 +64,7 @@ gcloud run jobs add-iam-policy-binding "$WORKER_JOB_NAME" --region "$REGION" --p
 echo "Server"
 gcloud run deploy "$SERVER_SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
   --service-account "$SERVICE_ACCOUNT" --allow-unauthenticated \
-  --cpu 1 --memory 1Gi --min-instances 0 --max-instances 4 --concurrency 20 --timeout 300 \
+  --cpu 1 --memory 1Gi --min-instances 0 --max-instances 4 --concurrency 20 --timeout 3600 \
   --set-env-vars "${ENV_VARS},WORKER_JOB=${WORKER_JOB_NAME},WORKER_REGION=${REGION}" --set-secrets "$SECRET_FLAGS" >/dev/null
 
 URL=$(gcloud run services describe "$SERVER_SERVICE" --region "$REGION" --project "$PROJECT" --format "value(status.url)")

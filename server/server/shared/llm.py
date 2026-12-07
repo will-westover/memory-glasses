@@ -6,7 +6,7 @@ import functools
 import json
 
 import psycopg
-from openai import OpenAI
+from openai import AsyncOpenAI, OpenAI
 from psycopg.types.json import Jsonb
 
 from server.shared import config
@@ -36,6 +36,13 @@ def client() -> OpenAI:
     config.require_env("OPENAI_API_KEY")
 
     return OpenAI(max_retries=MAX_RETRIES)
+
+
+@functools.cache
+def async_client() -> AsyncOpenAI:
+    config.require_env("OPENAI_API_KEY")
+
+    return AsyncOpenAI(max_retries=MAX_RETRIES)
 
 
 def cost_usd(model: str, input_tokens: int, cached_tokens: int, output_tokens: int, seconds: float = 0) -> float:
