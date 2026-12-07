@@ -6,6 +6,7 @@ struct HeardReply: Decodable {
 }
 
 @MainActor
+@Observable
 final class LiveListener {
     static let shared = LiveListener()
     nonisolated static let sampleRate = 24_000.0
@@ -16,6 +17,7 @@ final class LiveListener {
     private var wanted = false
     private var paused = false
     private var running = false
+    private(set) var listening = false
 
     private init() {
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
@@ -67,6 +69,7 @@ final class LiveListener {
                 engine.prepare()
                 try engine.start()
                 running = true
+                listening = true
                 receive(on: socket)
             } catch {
                 halt()
@@ -124,6 +127,7 @@ final class LiveListener {
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
         running = false
+        listening = false
     }
 
     private func restart() {

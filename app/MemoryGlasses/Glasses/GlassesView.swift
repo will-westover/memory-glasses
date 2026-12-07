@@ -6,6 +6,7 @@ struct GlassesView: View {
 
     @State private var settings = GlassesSettings()
     @State private var glassesStatus: GlassesStatus?
+    @State private var processing: [UploadStatus] = []
     @State private var serverMessage = "Checking…"
     @State private var serverReachable = false
     @State private var settingsLoaded = false
@@ -23,6 +24,19 @@ struct GlassesView: View {
                                       canRecord: serverReachable, recording: $settings.recording)
                         .redacted(reason: settingsLoaded ? [] : .placeholder)
                         .disabled(!settingsLoaded)
+                }
+
+                if !processing.isEmpty {
+                    Section("Processing") {
+                        ForEach(processing) { job in
+                            ProgressView(value: job.progress ?? 0.02) {
+                                Text("New recording")
+                                    .font(.subheadline.weight(.medium))
+                            } currentValueLabel: {
+                                Text((job.step ?? "Waiting") + "…")
+                            }
+                        }
+                    }
                 }
 
                 Section {
@@ -159,6 +173,10 @@ struct GlassesView: View {
     private func watchGlasses() async {
         while !Task.isCancelled {
             glassesStatus = try? await API.current.glassesStatus()
+
+            if (glassesStatus?.processing ?? 0) > 0 || !processing.isEmpty {
+                processing = (try? await API.current.uploads().filter(\.processing)) ?? processing
+            }
             try? await Task.sleep(for: .seconds(5))
         }
     }

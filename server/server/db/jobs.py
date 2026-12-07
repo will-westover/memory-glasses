@@ -39,7 +39,7 @@ def recent_jobs(conn: psycopg.Connection, limit: int = 20) -> list[dict]:
     """Return the most recent jobs, newest first."""
     rows = conn.execute(
         "select id, received_at, status, step, recording_id, error from job"
-        " where coalesce(task ->> 'kind', '') <> 'facts' order by received_at desc limit %s",
+        " where coalesce(task ->> 'kind', '') not in ('facts', 'goals') order by received_at desc limit %s",
         (limit,),
     )
 

@@ -9,6 +9,7 @@ from server import db
 from server.jobs import jobs
 from server.shared import storage
 from server.jobs.jobs import UPLOADS_DIR, upload_task
+from server.ingest.pipeline import STEPS
 from server.api.shared import DirectUpload, EXTRA_FILES, connection
 
 router = APIRouter()
@@ -66,4 +67,9 @@ def retry_upload(job_id: UUID, conn: psycopg.Connection = Depends(connection)) -
 @router.get("/uploads")
 def uploads(conn: psycopg.Connection = Depends(connection)) -> list[dict]:
     """List recent processing jobs and how far along each is."""
-    return db.recent_jobs(conn)
+    return [{**job, "progress": step_progress(job["step"])} for job in db.recent_jobs(conn)]
+
+
+def step_progress(step: str | None) -> float | None:
+    """Return how far through processing a step is, from 0 to 1, or None for a step outside the pipeline."""
+    return (STEPS.index(step) + 0.5) / len(STEPS) if step in STEPS else None

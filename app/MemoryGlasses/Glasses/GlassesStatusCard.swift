@@ -92,6 +92,10 @@ struct GlassesStatusCard: View {
                 figure("Firmware", link.glassesVersion.map(Self.shortVersion) ?? "–")
             }
 
+            if activity == .recording {
+                uploading
+            }
+
             if link.photosWaiting > 0 {
                 HStack {
                     Label("\(link.photosWaiting) \(link.photosWaiting == 1 ? "photo" : "photos") waiting to send",
@@ -109,6 +113,24 @@ struct GlassesStatusCard: View {
             firmware
         }
         .padding(.vertical, 6)
+    }
+
+    private var uploading: some View {
+        let total = link.photosSent + link.photosWaiting
+
+        return VStack(alignment: .leading, spacing: 8) {
+            ProgressView(value: Double(link.photosSent), total: Double(max(total, 1))) {
+                Text("Uploaded \(link.photosSent) of \(total) photos")
+                    .font(.subheadline)
+            }
+
+            if LiveListener.shared.listening {
+                Label("Listening", systemImage: "waveform")
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .symbolEffect(.variableColor.iterative, options: .repeating)
+            }
+        }
     }
 
     @ViewBuilder

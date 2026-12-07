@@ -6,6 +6,9 @@ struct UploadStatus: Decodable, Identifiable {
     let status: String
     let step: String?
     let error: String?
+    let progress: Double?
+
+    var processing: Bool { status != "ready" && status != "failed" }
 }
 
 struct UploadID: Decodable {
