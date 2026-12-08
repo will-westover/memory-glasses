@@ -3,6 +3,8 @@
 Camera glasses and an iPhone app that record my day. I can ask anything about it later, like who I talked to, what a
 sign said, or what someone told me, and get a short answer with the photo and the moment it came from.
 
+Time spent: about 62 hours ([work log](docs/LOG.md)).
+
 ![Demo: ask a question, tap the answer, and the recording plays with each spoken word highlighted](docs/report/demo.gif)
 
 ## Why this project is interesting to me
