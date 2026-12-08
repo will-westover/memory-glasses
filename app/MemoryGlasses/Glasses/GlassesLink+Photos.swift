@@ -83,6 +83,7 @@ extension GlassesLink {
         }
 
         await LocationTrail.shared.send()
+        await GlassesAudio.shared.upload()
     }
 
     func acknowledge(_ number: UInt32) {
@@ -98,6 +99,7 @@ extension GlassesLink {
         recording = nil
 
         Task { @MainActor in
+            GlassesAudio.shared.close()
             await self.uploadQueuedFrames()
             await self.reportEndedRecordings()
             LocationTrail.shared.stop(for: id)
@@ -107,7 +109,7 @@ extension GlassesLink {
 
     @MainActor
     func reportEndedRecordings() async {
-        for id in recordingsToEnd where await uploader.waiting(for: id) == 0 {
+        for id in recordingsToEnd where await uploader.waiting(for: id) == 0 && GlassesAudio.shared.waiting(for: id) == 0 {
             do {
                 try await API.current.endGlassesRecording(id)
                 recordingsToEnd.remove(id)

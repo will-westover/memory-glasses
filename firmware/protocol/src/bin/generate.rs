@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use protocol::{ack, auth, crc32, frame, nudge, update};
+use protocol::{ack, audio, auth, crc32, frame, nudge, update};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -13,14 +13,16 @@ fn swift() -> String {
     let uuids = [("service", protocol::SERVICE_UUID), ("frame", protocol::FRAME_UUID), ("settings", protocol::SETTINGS_UUID),
                  ("ack", protocol::ACK_UUID), ("update", protocol::UPDATE_UUID), ("updateStatus", protocol::UPDATE_STATUS_UUID),
                  ("version", protocol::VERSION_UUID), ("auth", protocol::AUTH_UUID),
-                 ("nudge", protocol::NUDGE_UUID)];
+                 ("nudge", protocol::NUDGE_UUID), ("audio", protocol::AUDIO_UUID)];
     let byte_constants = [("frameStart", frame::START), ("frameData", frame::DATA), ("frameEnd", frame::END),
                  ("updateBegin", update::BEGIN), ("updateData", update::DATA), ("updateEnd", update::END),
                  ("updateCancel", update::CANCEL), ("glassesLabel", auth::GLASSES_LABEL), ("phoneLabel", auth::PHONE_LABEL)];
     let sizes = [("recordingBytes", frame::RECORDING_BYTES), ("updateStep", update::STATUS_EVERY_BYTES),
                  ("nonceBytes", auth::NONCE_BYTES), ("shortProofBytes", auth::SHORT_PROOF_BYTES),
                  ("proofBytes", auth::PROOF_BYTES), ("nudgeSeconds", nudge::SHOW_SECONDS as usize),
-                 ("nudgeLines", nudge::MAX_LINES), ("nudgeBytes", nudge::MAX_BYTES)];
+                 ("nudgeLines", nudge::MAX_LINES), ("nudgeBytes", nudge::MAX_BYTES),
+                 ("audioRate", audio::SAMPLE_RATE as usize), ("audioPacketSamples", audio::PACKET_SAMPLES),
+                 ("audioHeaderBytes", audio::HEADER_BYTES)];
     let strings = [("deviceName", protocol::DEVICE_NAME), ("statusReady", update::READY), ("statusGot", update::RECEIVED),
                  ("statusDone", update::DONE), ("statusError", update::ERROR)];
 
@@ -42,6 +44,12 @@ fn test_vectors() -> String {
     let jpeg: Vec<u8> = (0u8..40).collect();
     let (phone, glasses): (Vec<u8>, Vec<u8>) = ((1u8..=16).collect(), (101u8..=116).collect());
     let token = "example-token";
+    let wave: Vec<i16> = (0..2 * audio::PACKET_SAMPLES).map(|i| ((i as f64 * 0.07).sin() * 8000.0) as i16).collect();
+    let mut adpcm = audio::Adpcm::default();
+    audio::packet(1, &mut adpcm, &wave[..audio::PACKET_SAMPLES]);
+    let sound = audio::packet(2, &mut adpcm, &wave[audio::PACKET_SAMPLES..]);
+    let (_, heard) = audio::parse(&sound).expect("a packet just made");
+    let heard = heard.iter().map(|sample| sample.to_string()).collect::<Vec<_>>().join(", ");
     let statuses = [update::Status::Ready, update::Status::Received(65_536), update::Status::Done,
                     update::Status::Error("crc mismatch".to_string())];
     let status_lines: Vec<String> = statuses.iter().map(|status| match status {
@@ -69,7 +77,8 @@ fn test_vectors() -> String {
   "auth": {{
     "token": "{token}", "phone": "{}", "glasses": "{}", "answer": "{}", "reply": "{}"
   }},
-  "nudge": {{"lines": ["You're in the kitchen", "Do the dishes"], "packet": "{}"}}
+  "nudge": {{"lines": ["You're in the kitchen", "Do the dishes"], "packet": "{}"}},
+  "audio": {{"packet": "{}", "sequence": 2, "samples": [{}]}}
 }}
 "#,
         hex(&jpeg), crc32(&jpeg),
@@ -82,6 +91,7 @@ fn test_vectors() -> String {
         hex(&phone), hex(&glasses), hex(&auth::glasses_challenge_answer(token, &phone, &glasses)),
         hex(&auth::proof(token, auth::PHONE_LABEL, &phone, &glasses)),
         hex(&nudge::packet(&["You're in the kitchen", "Do the dishes"])),
+        hex(&sound), heard,
     )
 }
 

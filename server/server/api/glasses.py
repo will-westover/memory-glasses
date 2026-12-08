@@ -63,6 +63,30 @@ async def glasses_frame(
     }
 
 
+@router.post("/glasses/audio")
+def glasses_audio(
+    x_recording: str = Header(...),
+    x_uploaded: str | None = Header(default=None),
+    x_taken: float | None = Header(default=None),
+) -> dict:
+    """Give a link to put a stretch of the glasses' sound in R2, or file one put there by when it started."""
+    if not UPLOAD_ID_PATTERN.match(x_recording):
+        raise HTTPException(422, "X-Recording must be letters, digits and dashes")
+
+    if x_uploaded is None:
+        return glasses.upload_slot(x_recording)
+
+    if not glasses.UPLOAD_NAME_PATTERN.match(x_uploaded) or x_taken is None:
+        raise HTTPException(422, "X-Uploaded must name an upload link this server gave out, with X-Taken")
+
+    path = glasses.accept_uploaded_sound(x_recording, x_uploaded, x_taken)
+
+    if path is None:
+        raise HTTPException(404, "that sound isn't in storage, or is over 5 MB")
+
+    return {"sound": path.name}
+
+
 class Photo(BaseModel):
     photo: str
 

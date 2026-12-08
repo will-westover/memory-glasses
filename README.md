@@ -106,9 +106,16 @@ While the glasses send photos through the phone, each fresh photo also gets a qu
 posts it to `POST /glasses/look` ([api/glasses.py](server/server/api/glasses.py)), one cheap call describes it and a
 second decides from the last minute whether a goal calls for a nudge ([live.py](server/server/live.py)), and the phone
 writes the nudge to the glasses ([GlassesLink+Nudges.swift](app/MemoryGlasses/Glasses/GlassesLink+Nudges.swift)),
-which show it for 10 seconds. While that recording runs, the phone also listens: it streams the microphone over a WebSocket,
+which show it for 10 seconds. While that recording runs, the phone also listens: it streams the sound over a WebSocket,
 `/glasses/listen` ([LiveListener.swift](app/MemoryGlasses/Glasses/LiveListener.swift)), the server relays it to OpenAI's
 realtime transcription, and each finished sentence joins the same check, so something said can bring a nudge too.
+
+The sound comes from the glasses' own microphone ([microphone.rs](firmware/glasses/src/microphone.rs)): 16 kHz,
+squeezed to 4 bits a sample and sent over Bluetooth in 20 ms packets (`audio` in the protocol). The phone uses the
+glasses' sound for listening, falling back to its own microphone when none arrives, and saves it in 30-second files
+([GlassesAudio.swift](app/MemoryGlasses/Glasses/GlassesAudio.swift)) that go to R2 through `POST /glasses/audio`.
+When the upload is processed, its sound is laid under each part's video at the time it was heard, so it is
+transcribed like any recording's audio.
 A goal can be turned off; then it neither nudges nor is checked on new recordings.
 
 ## What happens to a question

@@ -44,7 +44,7 @@ Each part runs by itself and ends with something to look at.
 7. **Evals** (done): every test question in each mode, graded by a judge model, scored per kind of question.
 8. **API** (done): FastAPI in `server/api/`, one file per area. Answers stream as server-sent events.
 9. **iPhone app** (done): Ask, Memories (with Record), Goals, and Glasses (with People, Places and Stats).
-10. **Glasses firmware** (photos work, audio next): photos go to the phone over Bluetooth, with Wi-Fi as the
+10. **Glasses firmware** (photos work; sound is built, not yet tried on the glasses): photos and sound go to the phone over Bluetooth, with Wi-Fi as the
     fallback; firmware updates arrive over Bluetooth. They run on USB-C power; the battery isn't working yet.
 11. **Goals** (done): each goal is checked against every recording when it is processed, and live: each fresh photo
     from the glasses gets a quick look, and a goal that applies right now becomes a nudge on the glasses display.
@@ -86,8 +86,9 @@ Everything else is your call.
 - Live nudges: the phone sends each fresh glasses photo to `POST /glasses/look`, one at a time (photos that arrive
   while one is being looked at are skipped), and writes any nudge to the glasses. No goals, no calls; a goal nudged in
   the last 10 minutes is left out. Only photos sent through the phone get nudges, not ones sent over Wi-Fi. While a
-  glasses recording runs, the phone streams its microphone to the `/glasses/listen` WebSocket, relayed to realtime
-  transcription; only the text is kept, for a day. A goal that is off neither nudges nor is checked.
+  glasses recording runs, the phone streams the glasses' sound (its own microphone if none arrives) to the
+  `/glasses/listen` WebSocket, relayed to realtime transcription; only the text is kept, for a day. The glasses' sound
+  is also saved and laid under the recording's video, and only comes through the phone, not over Wi-Fi. A goal that is off neither nudges nor is checked.
 - Each scene is told the things seen earlier in the same rooms and in the scene just before, not the whole
   recording, so long recordings stay fast.
 - Scenes are split by code where the room changes, the photos stop looking alike, there is a 30 s gap or two minutes

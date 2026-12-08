@@ -22,8 +22,30 @@ pub enum PhoneMessage {
     Nudge(Vec<String>),
 }
 
+#[derive(Clone)]
+pub struct AudioOut {
+    characteristic: Arc<Mutex<BLECharacteristic>>,
+    connected: Arc<AtomicBool>,
+    subscribed: Arc<AtomicBool>,
+    trusted: Arc<AtomicBool>,
+}
+
+impl AudioOut {
+    pub fn ready(&self) -> bool {
+        self.connected.load(Ordering::SeqCst) && self.subscribed.load(Ordering::SeqCst) && self.trusted.load(Ordering::SeqCst)
+    }
+
+    pub fn send(&self, packet: &[u8]) -> bool {
+        let characteristic = self.characteristic.lock();
+        let handle = BLEDevice::take().get_server().connections().next().map(|desc| desc.conn_handle());
+
+        handle.map(|handle| characteristic.notify_with(packet, handle).is_ok()).unwrap_or(false)
+    }
+}
+
 pub struct Link {
     frame_characteristic: Arc<Mutex<BLECharacteristic>>,
+    pub audio: AudioOut,
     messages: Receiver<PhoneMessage>,
     connected: Arc<AtomicBool>,
     subscribed: Arc<AtomicBool>,
@@ -83,11 +105,13 @@ impl Link {
             println!("phone connected, mtu {}", desc.mtu());
         });
 
-        let (gone_connected, gone_subscribed, gone_trusted, gone_update_in_progress, gone_update_sender) =
-            (connected.clone(), subscribed.clone(), trusted.clone(), update_in_progress.clone(), update_sender.clone());
+        let audio_subscribed = Arc::new(AtomicBool::new(false));
+        let (gone_connected, gone_subscribed, gone_audio_subscribed, gone_trusted, gone_update_in_progress, gone_update_sender) =
+            (connected.clone(), subscribed.clone(), audio_subscribed.clone(), trusted.clone(), update_in_progress.clone(), update_sender.clone());
         server.on_disconnect(move |_, reason| {
             gone_connected.store(false, Ordering::SeqCst);
             gone_subscribed.store(false, Ordering::SeqCst);
+            gone_audio_subscribed.store(false, Ordering::SeqCst);
             gone_trusted.store(token.is_empty(), Ordering::SeqCst);
 
             if gone_update_in_progress.load(Ordering::SeqCst) {
@@ -105,6 +129,13 @@ impl Link {
             subscribe_subscribed.store(characteristic.subscribed_count() > 0, Ordering::SeqCst);
             subscribe_mtu.store(desc.mtu(), Ordering::SeqCst);
         });
+
+        let audio_characteristic = service.lock().create_characteristic(uuid(protocol::AUDIO_UUID), NimbleProperties::NOTIFY);
+        let subscribe_audio = audio_subscribed.clone();
+        audio_characteristic.lock().on_subscribe(move |characteristic, _, _| {
+            subscribe_audio.store(characteristic.subscribed_count() > 0, Ordering::SeqCst);
+        });
+        let audio = AudioOut { characteristic: audio_characteristic, connected: connected.clone(), subscribed: audio_subscribed, trusted: trusted.clone() };
 
         let (settings_sender, settings_trusted) = (message_sender.clone(), trusted.clone());
         service.lock().create_characteristic(uuid(protocol::SETTINGS_UUID), NimbleProperties::WRITE).lock().on_write(move |args| {
@@ -175,7 +206,7 @@ impl Link {
             .spawn(move || run_updates(update_receiver, status_characteristic, thread_percent, thread_in_progress))
             .expect("update thread");
 
-        Link { frame_characteristic, messages, connected, subscribed, trusted, mtu, update_percent, update_in_progress }
+        Link { frame_characteristic, audio, messages, connected, subscribed, trusted, mtu, update_percent, update_in_progress }
     }
 
     pub fn phone_ready(&self) -> bool {

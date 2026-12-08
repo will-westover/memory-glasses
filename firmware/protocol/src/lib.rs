@@ -13,6 +13,7 @@ pub const UPDATE_STATUS_UUID: &str = "6e1f0006-6d65-6d6f-7279-676c61737365";
 pub const VERSION_UUID: &str = "6e1f0007-6d65-6d6f-7279-676c61737365";
 pub const AUTH_UUID: &str = "6e1f0008-6d65-6d6f-7279-676c61737365";
 pub const NUDGE_UUID: &str = "6e1f0009-6d65-6d6f-7279-676c61737365";
+pub const AUDIO_UUID: &str = "6e1f000a-6d65-6d6f-7279-676c61737365";
 
 pub fn crc32(data: &[u8]) -> u32 {
     crc32_continue(0, data)
@@ -206,6 +207,95 @@ pub mod nudge {
     }
 }
 
+pub mod audio {
+    use super::read_u32_le;
+
+    pub const SAMPLE_RATE: u32 = 16_000;
+    pub const PACKET_SAMPLES: usize = 320;
+    pub const HEADER_BYTES: usize = 7;
+    pub const PACKET_BYTES: usize = HEADER_BYTES + PACKET_SAMPLES / 2;
+
+    const STEPS: [i32; 89] = [
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+        107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+        876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+        5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+        27086, 29794, 32767,
+    ];
+    const INDEX_CHANGE: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub struct Adpcm {
+        pub predictor: i16,
+        pub index: u8,
+    }
+
+    impl Adpcm {
+        fn step(&mut self, code: u8) -> i16 {
+            let step = STEPS[self.index as usize];
+            let mut change = step >> 3;
+
+            if code & 4 != 0 { change += step; }
+            if code & 2 != 0 { change += step >> 1; }
+            if code & 1 != 0 { change += step >> 2; }
+
+            let predicted = if code & 8 != 0 { self.predictor as i32 - change } else { self.predictor as i32 + change };
+            self.predictor = predicted.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+            self.index = (self.index as i32 + INDEX_CHANGE[(code & 7) as usize]).clamp(0, 88) as u8;
+
+            self.predictor
+        }
+
+        fn encode_one(&mut self, sample: i16) -> u8 {
+            let step = STEPS[self.index as usize];
+            let mut difference = sample as i32 - self.predictor as i32;
+            let mut code = 0u8;
+
+            if difference < 0 {
+                code = 8;
+                difference = -difference;
+            }
+
+            if difference >= step { code |= 4; difference -= step; }
+            if difference >= step >> 1 { code |= 2; difference -= step >> 1; }
+            if difference >= step >> 2 { code |= 1; }
+
+            self.step(code);
+
+            code
+        }
+    }
+
+    pub fn packet(sequence: u32, state: &mut Adpcm, samples: &[i16]) -> Vec<u8> {
+        let mut packet = Vec::with_capacity(HEADER_BYTES + samples.len().div_ceil(2));
+        packet.extend_from_slice(&sequence.to_le_bytes());
+        packet.extend_from_slice(&state.predictor.to_le_bytes());
+        packet.push(state.index);
+
+        for pair in samples.chunks(2) {
+            let low = state.encode_one(pair[0]);
+            let high = pair.get(1).map(|&sample| state.encode_one(sample)).unwrap_or(0);
+            packet.push(low | (high << 4));
+        }
+
+        packet
+    }
+
+    pub fn parse(packet: &[u8]) -> Option<(u32, Vec<i16>)> {
+        let sequence = read_u32_le(packet)?;
+        let mut state = Adpcm {
+            predictor: i16::from_le_bytes(packet.get(4..6)?.try_into().ok()?),
+            index: (*packet.get(6)?).min(88),
+        };
+        let samples = packet[HEADER_BYTES..].iter()
+            .flat_map(|&byte| [byte & 0x0F, byte >> 4])
+            .map(|code| state.step(code))
+            .collect();
+
+        Some((sequence, samples))
+    }
+}
+
 pub mod auth {
     use super::{Hmac, KeyInit, Mac, Sha256};
 
@@ -291,5 +381,23 @@ mod tests {
         assert!(!auth::verify_phone_proof("other", &phone, &glasses, &reply));
         assert!(!auth::verify_phone_proof("secret", &phone, &glasses, &reply[..16]));
         assert_eq!(auth::glasses_challenge_answer("secret", &phone, &glasses).len(), 32);
+    }
+
+    #[test]
+    fn audio_survives_compression_closely() {
+        let wave: Vec<i16> = (0..2 * audio::PACKET_SAMPLES).map(|i| ((i as f64 * 0.07).sin() * 8000.0) as i16).collect();
+        let (earlier, samples) = wave.split_at(audio::PACKET_SAMPLES);
+        let mut state = audio::Adpcm::default();
+        let first = audio::packet(41, &mut state, earlier);
+        let second = audio::packet(42, &mut state, samples);
+
+        assert_eq!(first.len(), audio::PACKET_BYTES);
+
+        let (sequence, decoded) = audio::parse(&second).unwrap();
+        let worst = samples.iter().zip(&decoded).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap();
+
+        assert_eq!(sequence, 42);
+        assert_eq!(decoded.len(), audio::PACKET_SAMPLES);
+        assert!(worst < 800, "worst error {worst}");
     }
 }

@@ -83,13 +83,13 @@ extension GlassesLink: CBPeripheralDelegate {
         peripheral.discoverCharacteristics([Self.frameCharacteristicID, Self.settingsCharacteristicID, Self.ackCharacteristicID,
                                             Self.updateCharacteristicID, Self.updateStatusCharacteristicID,
                                             Self.versionCharacteristicID, Self.authCharacteristicID,
-                                            Self.nudgeCharacteristicID], for: service)
+                                            Self.nudgeCharacteristicID, Self.audioCharacteristicID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         for characteristic in service.characteristics ?? [] {
             switch characteristic.uuid {
-            case Self.frameCharacteristicID:
+            case Self.frameCharacteristicID, Self.audioCharacteristicID:
                 peripheral.setNotifyValue(true, for: characteristic)
             case Self.settingsCharacteristicID:
                 settingsCharacteristic = characteristic
@@ -124,6 +124,8 @@ extension GlassesLink: CBPeripheralDelegate {
         switch characteristic.uuid {
         case Self.frameCharacteristicID:
             handleFramePacket(value)
+        case Self.audioCharacteristicID where isAuthenticated && firmwareTransfer == nil:
+            MainActor.assumeIsolated { GlassesAudio.shared.receive(value, recording: recording) }
         case Self.updateStatusCharacteristicID:
             handleUpdateStatus(String(decoding: value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
         case Self.versionCharacteristicID:

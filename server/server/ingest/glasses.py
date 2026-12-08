@@ -4,15 +4,20 @@ import re
 import subprocess
 import time
 import uuid
+import wave
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
+
 from server import db
+from server.ingest import speech
 from server.shared import storage
 from server.shared.config import DATA_DIR
 
 GLASSES_DIR = DATA_DIR / "glasses"
 MAX_FRAME_BYTES = 2_000_000
+MAX_SOUND_BYTES = 5_000_000
 PART_GAP_SECONDS = 600
 UPLOAD_NAME_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 
@@ -68,6 +73,53 @@ def accept_uploaded_frame(conn, upload: str, name: str, taken: float | None = No
     return path
 
 
+def accept_uploaded_sound(upload: str, name: str, taken: float) -> Path | None:
+    """File a stretch of the glasses' sound put in R2 under its upload, named by when it started, or None if it isn't there."""
+    pending = GLASSES_DIR / upload / f"{name}.pending"
+    size = storage.stored_size(pending)
+
+    if size is None:
+        return None
+
+    if size > MAX_SOUND_BYTES:
+        storage.delete_file(pending)
+        return None
+
+    path = GLASSES_DIR / upload / f"sound-{round(taken * 1000):015d}.m4a"
+    storage.copy(pending, path)
+    storage.delete_file(pending)
+
+    return path
+
+
+def part_sound(folder: Path, started: datetime, seconds: float, number: int) -> Path | None:
+    """Lay the glasses' sound under one part as a WAV as long as the part, or None if none of it falls there."""
+    track = np.zeros(round(seconds * speech.SAMPLE_RATE), dtype=np.float32)
+    heard = False
+
+    for sound in sorted(folder.glob("sound-*.m4a")):
+        start = round((int(sound.stem.split("-")[1]) / 1000 - started.timestamp()) * speech.SAMPLE_RATE)
+        samples = speech.load_audio(sound)
+        begin, end = max(0, start), min(len(track), start + len(samples))
+
+        if begin < end:
+            track[begin:end] = samples[begin - start : end - start]
+            heard = True
+
+    if not heard:
+        return None
+
+    path = folder / f"sound-{number}.wav"
+
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(speech.SAMPLE_RATE)
+        out.writeframes((np.clip(track, -1, 1) * 32767).astype(np.int16).tobytes())
+
+    return path
+
+
 def frame_durations(names: list[str]) -> list[float]:
     """Return how long each frame should show: until the next one, and the last as long as the one before."""
     offsets = [int(Path(name).stem) / 1000 for name in names]
@@ -110,6 +162,9 @@ def build_video(folder: Path, frames: list[str], started: datetime, number: int)
     lines = [f"file '{name}'\nduration {seconds:.3f}" for name, seconds in zip(frames, frame_durations(frames))]
     playlist.write_text("\n".join(lines + [f"file '{frames[-1]}'"]) + "\n")
 
+    sound = part_sound(folder, started, sum(frame_durations(frames)), number)
+    with_sound = ["-i", str(sound), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "48k"] if sound else []
+
     video = folder / ("video.mp4" if number == 1 else f"video-{number}.mp4")
     subprocess.run(
         [
@@ -123,6 +178,7 @@ def build_video(folder: Path, frames: list[str], started: datetime, number: int)
             "0",
             "-i",
             str(playlist),
+            *with_sound,
             "-fps_mode",
             "vfr",
             "-c:v",

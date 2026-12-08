@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import UIKit
 
 struct HeardReply: Decodable {
@@ -11,6 +12,8 @@ final class LiveListener {
     static let shared = LiveListener()
     nonisolated static let sampleRate = 24_000.0
     static let retrySeconds = 3.0
+    nonisolated static let glassesSoundSeconds = 1.0
+    nonisolated private static let lastGlassesSound = OSAllocatedUnfairLock(initialState: Date.distantPast)
 
     private let engine = AVAudioEngine()
     private var socket: URLSessionWebSocketTask?
@@ -63,6 +66,8 @@ final class LiveListener {
                 let socket = try connect()
 
                 Self.tap(engine.inputNode) { pcm in
+                    guard Self.lastGlassesSound.withLock({ -$0.timeIntervalSinceNow }) > Self.glassesSoundSeconds else { return }
+
                     socket.send(.data(pcm)) { _ in }
                 }
 
@@ -75,6 +80,25 @@ final class LiveListener {
                 halt()
             }
         }
+    }
+
+    func hear(_ samples: [Int16]) {
+        Self.lastGlassesSound.withLock { $0 = Date() }
+
+        guard running, let socket else { return }
+
+        let count = samples.count * 3 / 2
+        var resampled = [Int16](repeating: 0, count: count)
+
+        for index in 0..<count {
+            let position = Double(index) * 2 / 3
+            let before = Int(position)
+            let after = min(before + 1, samples.count - 1)
+            let share = position - Double(before)
+            resampled[index] = Int16(Double(samples[before]) * (1 - share) + Double(samples[after]) * share)
+        }
+
+        socket.send(.data(resampled.withUnsafeBufferPointer { Data(buffer: $0) })) { _ in }
     }
 
     private func connect() throws -> URLSessionWebSocketTask {

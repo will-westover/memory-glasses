@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use glasses::link::{Link, PhoneMessage};
@@ -10,6 +12,7 @@ use esp_idf_svc::hal::units::FromValueType;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::wifi::{BlockingWifi, EspWifi};
 use glasses::display::{start_screen, Display};
+use glasses::microphone::{send_sound, start_microphone};
 use glasses::online::{Online, PAUSED_POLL, SERVER, TOKEN, WIFI_NAME};
 use glasses::state::State;
 
@@ -111,12 +114,27 @@ fn main() {
     });
 
     let mut state = State::new();
+    let recording = Arc::new(AtomicBool::new(state.recording));
+
+    match start_microphone(peripherals.i2s0, peripherals.pins.gpio42, peripherals.pins.gpio41) {
+        Some(microphone) => {
+            let (out, thread_recording) = (link.audio.clone(), recording.clone());
+            thread::Builder::new()
+                .stack_size(8192)
+                .spawn(move || send_sound(microphone, out, thread_recording))
+                .expect("microphone thread");
+        }
+        None => println!("no microphone"),
+    }
+
     let mut phone_last_seen = Instant::now();
     let mut firmware_marked_valid = false;
 
     display.show(&["Finding phone"]);
 
     loop {
+        recording.store(state.recording, Ordering::SeqCst);
+
         if let Some(percent) = link.update_progress() {
             display.show(&["Updating", &format!("{percent}%")]);
             thread::sleep(Duration::from_millis(300));

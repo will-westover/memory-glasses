@@ -10,6 +10,7 @@ enum GlassesProtocol {
     static let versionUUID = "6E1F0007-6D65-6D6F-7279-676C61737365"
     static let authUUID = "6E1F0008-6D65-6D6F-7279-676C61737365"
     static let nudgeUUID = "6E1F0009-6D65-6D6F-7279-676C61737365"
+    static let audioUUID = "6E1F000A-6D65-6D6F-7279-676C61737365"
 
     static let frameStart: UInt8 = 1
     static let frameData: UInt8 = 2
@@ -29,6 +30,9 @@ enum GlassesProtocol {
     static let nudgeSeconds = 10
     static let nudgeLines = 3
     static let nudgeBytes = 180
+    static let audioRate = 16000
+    static let audioPacketSamples = 320
+    static let audioHeaderBytes = 7
 
     static let deviceName = "Memory Glasses"
     static let statusReady = "ready"

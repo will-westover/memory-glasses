@@ -35,6 +35,7 @@ final class GlassesLink: NSObject {
     static let versionCharacteristicID = CBUUID(string: GlassesProtocol.versionUUID)
     static let authCharacteristicID = CBUUID(string: GlassesProtocol.authUUID)
     static let nudgeCharacteristicID = CBUUID(string: GlassesProtocol.nudgeUUID)
+    static let audioCharacteristicID = CBUUID(string: GlassesProtocol.audioUUID)
     static let maxUnconfirmedBytes = GlassesProtocol.updateStep
     static let updateStallTimeout = 45.0
 
@@ -99,7 +100,7 @@ final class GlassesLink: NSObject {
 
         Task { @MainActor in
             while true {
-                if await self.uploader.waiting() > 0 || self.recording != nil {
+                if await self.uploader.waiting() > 0 || self.recording != nil || GlassesAudio.shared.waiting() > 0 {
                     await self.uploadQueuedFrames()
                 }
 
